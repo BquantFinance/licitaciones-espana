@@ -67,7 +67,7 @@ Los comandos son los de una primera descarga completa en `datos/<fuente>/`. Los 
 | [Castilla-La Mancha](fuentes/castilla_la_mancha.md) | `python scripts/ccaa_castilla_la_mancha.py --salida datos/castilla_la_mancha` | — | ~1,5 h | `castilla_la_mancha.zip` |
 | [Castilla y León](fuentes/castilla_leon.md) | `python scripts/ccaa_castilla_leon.py --salida datos/castilla_leon` | — | 1 min | `castilla_leon.zip` |
 | [Cataluña](fuentes/catalunya.md) | ver abajo | la carpeta `v2026.02/catalunya` | — | `catalunya.zip` |
-| [Cataluña, RELIC](fuentes/relic.md) | `python relic/relic_cataluna.py --salida datos/relic_cataluna` | — | segundos (1 petición, ~3,5 MB) | — (aún no en la release) |
+| [Cataluña, RELIC](fuentes/relic.md) | `python relic/relic_cataluna.py --salida datos/relic_cataluna` | — | segundos (4 peticiones a la API, ~28.000 filas) | — (aún no en la release) |
 | [Cataluña, menores de la PSCP](fuentes/catalunya.md#contratos-menores-de-la-pscp) | `python scripts/ccaa_cataluna_contratosmenores.py --output datos/catalunya_menores/contractacio_menors.parquet --resume --semilla v2026.02/catalunya/contratacion/contractacio_menors.parquet` | `contractacio_menors.parquet` | ~3 h | `catalunya_menores.zip` |
 | [C. Valenciana](fuentes/valencia.md) | ver abajo | — | ~20 min | `valencia.zip` |
 | [C. Valenciana, menores](fuentes/valencia_menores.md) | `python scripts/ccaa_valencia_menores.py --salida datos/valencia_menores` | — | 12 min | `valencia_menores.zip` |
