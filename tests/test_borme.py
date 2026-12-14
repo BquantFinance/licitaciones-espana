@@ -761,6 +761,189 @@ def test_actos_detalle_sin_actos():
     assert bparser._actos_detalle("", []) == ""
 
 
+# Unipersonalidad dentro de "Otros conceptos" (Registro Mercantil de Barcelona). Anuncios
+# reales de BORME-A-2026-235-08.pdf y BORME-A-2026-236-08.pdf (1 y 2 de diciembre de 2026)
+# con su estructura y sus frases tal cual; las personas y las sociedades, ficticias.
+PAG_BARCELONA = """BOLETÍN OFICIAL DEL REGISTRO MERCANTIL
+Núm. 236 Miércoles 2 de diciembre de 2026 Pág. 50001
+80-632-6202-A-EMROB
+:evc
+SECCIÓN PRIMERA
+Empresarios
+Actos inscritos
+BARCELONA
+3001 - ALFA DEMO S.L.
+Constitución. Comienzo de operaciones: 24.11.26. Objeto social: LA ADQUISICION, TENENCIA Y TRANSMISION DE
+PARTICIPACIONES SOCIALES,ETC. Domicilio: CL EJEMPLO NUM.1 P.5 PTA.2 (BARCELONA). Capital: 3.000,00 Euros. Nombramientos.
+ADM.UNICO: FULANO MENGANO JUAN. Otros conceptos: DECLARACION DE SOCIEDAD UNIPERSONAL, SIENDO SOCIO UNICO FULANO
+MENGANO JUAN. Datos registrales. S 8 , H B 900001, I/A 1 ( 2.12.26).
+3002 - BETA DEMO S.L.
+Revocaciones. ADM.UNICO: ZUTANO PERENGANO ANA. Nombramientos. ADM.UNICO: PRUEBA EJEMPLO LUIS. Otros conceptos:
+DECLARACION DE SOCIEDAD UNIPERSONAL, SIENDO UNICO SOCIO DON PRUEBA EJEMPLO LUIS. Cambio de denominación social. GAMMA
+DEMO S.L. Datos registrales. S 8 , H B 900002, I/A 2 ( 1.12.26).
+3003 - DELTA DEMO S.L.
+Otros conceptos: DECLARACION DE UNIPERSONALIDAD. SOCIA UNICA: FULANA MENGANA ROSA. Datos registrales. S 8 , H B
+900003, I/A 3 ( 1.12.26).
+3004 - EPSILON DEMO S.L.
+Otros conceptos: SOCIEDAD
+UNIPERSONAL.SOCIO UNICO:ZETA HOLDING S.L. Datos registrales. S 8 , H B 900004, I/A 3 ( 2.12.26).
+3005 - ETA DEMO S.L.
+Revocaciones. ADM.UNICO: PRUEBA EJEMPLO LUIS. Nombramientos. ADM.UNICO: THETA SPORTS LTD. Otros conceptos: DECLARACION
+DE CAMBIO DE SOCIO UNICO,SIENDO EL NUEVO SOCIO UNICO LA SOCIEDAD "THETA SPORTS, LTD". Datos registrales. S 8 , H B
+900005, I/A 2 ( 1.12.26).
+3006 - IOTA DEMO S.L.
+Otros conceptos: CAMBIO DE SOCIO UNICO. NUEVO SOCIO UNICO: "KAPPA MARITIME SARL".- Datos registrales. S 8 , H B
+900006, I/A 8 ( 1.12.26).
+3007 - LAMBDA DEMO S.L.
+Reducción de capital. Importe reducción: 3.000,00 Euros. Resultante Suscrito: 0,00 Euros. Otros conceptos: PERDIDA DE LA
+CONDICION DE SOCIEDAD UNIPERSONAL. Datos registrales. S 8 , H B 900007, I/A 4 ( 2.12.26).
+3008 - MU DEMO S.L.
+Ampliación de capital. Capital: 97.000,00 Euros. Resultante Suscrito: 100.000,00 Euros. Otros conceptos: DECLARACION DE LA
+PERDIDA DEL CARACTER DE UNIPERSONAL. Datos registrales. S 8 , H B 900008, I/A 2 ( 1.12.26).
+3009 - NU CONSULTORS SLP.
+Transformación de sociedad. Denominación y forma adoptada: NU CONSULTORS SL. Revocaciones. ADM.UNICO: FULANO MENGANO
+JUAN. Otros conceptos: PERDIDA DE LA CONDICION DE SOCIEDAD PROFESIONAL. Datos registrales. S 8 , H B 900009, I/A 6
+( 1.12.26).
+3010 - XI DEMO SA.
+Fe de erratas: En el BORME no.183/2003 y con referencia 363559 SE OMITIO LA PUBLICACION DE LA DECLARACION DE
+SOCIEDAD UNIPERSONAL SIENDO EL SOCIO UNICO LA SOCIEDAD " OMICRON SA" Datos registrales. T 35820 , F 98, S 8, H B
+900010, I/A 1 ( 1.09.03).
+3011 - PI DEMO SL.
+Revocaciones. ADMINISTR.: ZUTANO PERENGANO ANA. Datos registrales. S 8 , H B 900011, I/A 10 ( 2.12.26).
+https://www.boe.es BOLETÍN OFICIAL DEL REGISTRO MERCANTIL D.L.: M-5188/1990 - ISSN: 1989-3079"""
+PDF_BARCELONA = "BORME-A-2026-236-08.pdf"
+NOMBRES_BARCELONA = ["FULANO", "MENGANO", "FULANA", "MENGANA", "ZUTANO", "PERENGANO", "PRUEBA EJEMPLO", "ZETA HOLDING",
+                     "THETA SPORTS", "KAPPA MARITIME", "OMICRON"]
+DECL, PERD = "Declaración de unipersonalidad", "Pérdida del carácter de unipersonalidad"
+
+
+@pytest.fixture
+def emp_barcelona(fake_pdf, tmp_path):
+    fake_pdf[PDF_BARCELONA] = [PAG_BARCELONA]
+    e, c = bparser.parse_single_pdf(str(_pdf_file(tmp_path, dt.date(2026, 12, 2), PDF_BARCELONA)))
+    return pd.DataFrame(e).set_index("num_entrada"), pd.DataFrame(c)
+
+
+@pytest.mark.parametrize("num, acto", [
+    ("3001", DECL),   # DECLARACION DE SOCIEDAD UNIPERSONAL, SIENDO SOCIO UNICO ... (constitución)
+    ("3002", DECL),   # ... SIENDO UNICO SOCIO DON ... (con revocaciones y cambio de denominación)
+    ("3003", DECL),   # DECLARACION DE UNIPERSONALIDAD. SOCIA UNICA: ...
+    ("3004", DECL),   # SOCIEDAD UNIPERSONAL.SOCIO UNICO: ... (partido en dos líneas)
+    ("3005", DECL),   # DECLARACION DE CAMBIO DE SOCIO UNICO,SIENDO EL NUEVO SOCIO ...
+    ("3006", DECL),   # CAMBIO DE SOCIO UNICO. NUEVO SOCIO UNICO: ...
+    ("3007", PERD),   # PERDIDA DE LA CONDICION DE SOCIEDAD UNIPERSONAL
+    ("3008", PERD),   # DECLARACION DE LA PERDIDA DEL CARACTER DE UNIPERSONAL
+])
+def test_barcelona_unipersonalidad_en_otros_conceptos(emp_barcelona, num, acto):
+    emp, _ = emp_barcelona
+    actos = emp.loc[num, "actos"].split("|")
+    # El acto estándar se añade una vez, al final; "Otros conceptos" se queda con su etiqueta
+    assert actos[-1] == acto and actos.count(acto) == 1
+    assert "Otros conceptos" in actos
+    assert {DECL, PERD} & set(actos) == {acto}
+    det = [tuple(x.split("=", 1)) for x in emp.loc[num, "actos_detalle"].split("|")]
+    assert [a for a, _ in det] == actos
+    assert dict(det)[acto] == ""
+    assert "unipersonalidad" in dict(det)["Otros conceptos"].split(",")
+
+
+def test_barcelona_lo_que_no_es_unipersonalidad(emp_barcelona):
+    emp, _ = emp_barcelona
+    # PERDIDA DE LA CONDICION DE SOCIEDAD PROFESIONAL no es unipersonalidad
+    assert emp.loc["3009", "actos"] == "Revocaciones|Transformación de sociedad|Otros conceptos"
+    assert emp.loc["3009", "actos_detalle"].endswith("Otros conceptos=")
+    # La frase en una fe de erratas (fuera de "Otros conceptos") no da el acto
+    assert emp.loc["3010", "actos"] == "Fe de erratas"
+
+
+def test_barcelona_revocaciones_no_se_convierten_en_ceses(emp_barcelona):
+    # Barcelona publica los ceses como "Revocaciones": el parser no inventa "Ceses/Dimisiones"
+    emp, car = emp_barcelona
+    assert emp.loc["3011", "actos"] == "Revocaciones"
+    assert not emp["actos"].str.contains("Ceses/Dimisiones").any()
+    assert set(car.loc[car["num_entrada"].isin(["3002", "3005", "3011"]), "tipo_acto"]) <= {"revocacion", "nombramiento"}
+    assert "cese" not in set(car["tipo_acto"])
+
+
+def test_barcelona_sin_el_socio_en_actos_ni_detalle(emp_barcelona):
+    emp, _ = emp_barcelona
+    textos = " ".join(emp["actos"]) + " " + " ".join(emp["actos_detalle"])
+    for nombre in NOMBRES_BARCELONA:
+        assert nombre not in textos, nombre
+    assert set(emp["provincia"]) == {"BARCELONA"}
+
+
+# Caso estándar de otra provincia (Madrid, BORME-A-2026-236-28.pdf, nombres ficticios): ya trae el
+# rótulo y no cambia; tampoco se duplica si además hay un "Otros conceptos" con la frase.
+PAG_MADRID_UNIP = """SECCIÓN PRIMERA
+Empresarios
+Actos inscritos
+MADRID
+4001 - OMEGA INSTALACIONES TECNICAS SL.
+Declaración de unipersonalidad. Socio único: FULANO MENGANO JUAN. Datos registrales. S 8 , H M 900101, I/A 3
+( 2.12.26).
+4002 - SIGMA CAPITAL SL.
+Constitución. Comienzo de operaciones: 20.11.26. Objeto social: s. Domicilio: C/ EJEMPLO 7 - 2º D (MADRID). Capital: 900,00 Euros.
+Declaración de unipersonalidad. Socio único: ZUTANO PERENGANO ANA. Nombramientos. Adm. Unico: ZUTANO PERENGANO
+ANA. Datos registrales. S 8 , H M 900102, I/A 1 ( 2.12.26).
+4003 - TAU DEMO SL.
+Pérdida del caracter de unipersonalidad. Otros conceptos: PERDIDA DE LA CONDICION DE SOCIEDAD UNIPERSONAL. Datos
+registrales. S 8 , H M 900103, I/A 4 ( 2.12.26).
+4004 - UPSILON DEMO SL.
+Declaración de unipersonalidad. Socio único: PRUEBA EJEMPLO LUIS. Otros conceptos: DECLARACION DE UNIPERSONALIDAD.
+Datos registrales. S 8 , H M 900104, I/A 2 ( 2.12.26).
+4005 - PHI DEMO SA.
+Otros conceptos: cambio de socio único siendo el vigente "CHI DEMO N.V., SUCURSAL EN ESPAÑA". Datos registrales. S 8 , H M
+900105, I/A 32 ( 2.12.26).
+4006 - PSI DEMO SL.
+Otros conceptos: DECLARACION DE CESE DE UNIPERSONALIDAD. Datos registrales. S 8 , H M 900106, I/A 5 ( 2.12.26)."""
+
+
+def test_madrid_rotulo_estandar_no_cambia(fake_pdf, tmp_path):
+    fake_pdf["BORME-A-2026-236-28.pdf"] = [PAG_MADRID_UNIP]
+    e, _ = bparser.parse_single_pdf(str(_pdf_file(tmp_path, dt.date(2026, 12, 2), "BORME-A-2026-236-28.pdf")))
+    emp = pd.DataFrame(e).set_index("num_entrada")
+    assert emp.loc["4001", "actos"] == DECL
+    assert emp.loc["4001", "actos_detalle"] == f"{DECL}="
+    assert emp.loc["4002", "actos"] == f"Constitución|Nombramientos|{DECL}"
+    # Ya trae la otra grafía del acto ("caracter" sin tilde): no se añade "carácter"
+    assert emp.loc["4003", "actos"] == "Pérdida del caracter de unipersonalidad|Otros conceptos"
+    assert emp.loc["4004", "actos"] == f"{DECL}|Otros conceptos"
+    # Otros registros también lo escriben a veces en "Otros conceptos" (BORME-A-2026-217-28 y 2026-222-28)
+    assert emp.loc["4005", "actos"] == f"Otros conceptos|{DECL}"
+    assert emp.loc["4006", "actos"] == f"Otros conceptos|{PERD}"
+    assert "CHI DEMO" not in " ".join(emp["actos_detalle"])
+    assert set(emp["provincia"]) == {"MADRID"}
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("Otros conceptos: DECLARACION DE UNIPERSONALIDAD. Datos registrales. T 1", [DECL]),
+    ("Otros conceptos: Declaración de sociedad unipersonal. Datos registrales. T 1", [DECL]),
+    ("Otros conceptos: PERDIDA DEL CARACTER DE UNIPERSONAL. Datos registrales. T 1", [PERD]),
+    # "SOCIEDAD UNIPERSONAL" solo al principio de "Otros conceptos"
+    ("Otros conceptos: TRANSFORMACION EN SOCIEDAD UNIPERSONAL. Datos registrales. T 1", []),
+    ("Otros conceptos: CIERRE PROVISIONAL DE LA HOJA. Datos registrales. T 1", []),
+    # Las dos en el mismo anuncio (en dos "Otros conceptos")
+    ("Otros conceptos: PERDIDA DE LA CONDICION DE SOCIEDAD UNIPERSONAL. Nombramientos. ADM.UNICO: FULANO MENGANO JUAN. "
+     "Otros conceptos: DECLARACION DE UNIPERSONALIDAD. Datos registrales. T 1", [PERD, DECL]),
+    ("Fe de erratas: SE OMITIO LA DECLARACION DE SOCIEDAD UNIPERSONAL. Datos registrales. T 1", []),
+    ("Otros conceptos: DECLARACION DE CESE DE UNIPERSONALIDAD. Datos registrales. T 1", [PERD]),
+])
+def test_actos_de_otros_conceptos(texto, esperado):
+    assert bparser._actos_de_otros_conceptos(". " + texto, []) == esperado
+
+
+def test_actos_de_otros_conceptos_sin_duplicar():
+    body = ". Otros conceptos: PERDIDA DE LA CONDICION DE SOCIEDAD UNIPERSONAL. Datos registrales. T 1"
+    assert bparser._actos_de_otros_conceptos(body, ["Pérdida del caracter de unipersonalidad"]) == []
+    assert bparser._actos_de_otros_conceptos(body, [PERD]) == []
+    # "Sociedad unipersonal. Cambio de identidad del socio único" ya es el cambio de socio único (Illes Balears,
+    # BORME-A-2026-82-07): una rectificación en "Otros conceptos" no suma otro acto
+    body = (". Sociedad unipersonal. Cambio de identidad del socio único: OMEGA DEMO GMBH. Otros conceptos: Rectificación "
+            "de la inscripción 2ª en el sentido de que no se hizo constar el cambio de socio único. Datos registrales. T 1")
+    assert bparser._actos_de_otros_conceptos(body, ["Sociedad unipersonal", "Otros conceptos"]) == []
+
+
 class TestRunBatch:
     def _emp(self, out):
         return pd.read_parquet(out / "borme_empresas.parquet")

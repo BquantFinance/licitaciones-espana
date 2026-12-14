@@ -55,12 +55,31 @@ actos_detalle  Disolución=Fusion|Extinción=
 | Fusión por absorción, Escisión, Transformación de sociedad | las sociedades que nombra | `Sociedades absorbidas: X SL. Y SL` |
 | Situación concursal | por cada resolución: tipo, calificador y fecha de la resolución, separadas por `; ` | `Auto de declaración de concurso. Voluntario (2026-05-04); Sentencia de aprobación del convenio (2026-07-01)` |
 | Auto de declaración de concurso / de conclusión del concurso | el calificador | `Voluntario`, `Necesario`; `Insuficiencia de la masa activa`, `Cumplimiento de convenio` |
-| Otros conceptos | solo las palabras clave que contiene, no el texto | `concurso,liquidación` |
+| Otros conceptos | solo las palabras clave que contiene, no el texto | `concurso,liquidación`, `unipersonalidad` |
 | Los demás (cargos incluidos) | nada | `Nombramientos=` |
 
 Sin datos de personas: no se guardan cargos, juzgados, jueces, administradores concursales ni el texto libre de «Resoluciones:», y un calificador con forma de nombre de persona (dos palabras seguidas en mayúsculas) se sustituye por `(omitido)`. `borme_anonymize.py` lo publica.
 
 La columna sale de los PDF parseados con esta versión del parser. Las filas que vienen del release v2026.02 (`_origen`) no la tienen (nula): para rellenarla hacen falta los PDF de esos días.
+
+## Unipersonalidad en Barcelona (y los ceses)
+
+El Registro Mercantil de Barcelona no usa los rótulos «Declaración de unipersonalidad» ni «Pérdida del carácter de unipersonalidad»: lo publica en mayúsculas dentro de «Otros conceptos:».
+
+| Lo que escribe Barcelona en «Otros conceptos» | Acto que se añade a `actos` |
+|---|---|
+| `DECLARACION DE SOCIEDAD UNIPERSONAL, SIENDO SOCIO UNICO …`, `DECLARACION DE UNIPERSONALIDAD. SOCIO UNICO: …`, `SOCIEDAD UNIPERSONAL.SOCIO UNICO: …` (al principio), `DECLARACION DE CAMBIO DE SOCIO UNICO, SIENDO EL NUEVO SOCIO …`, `CAMBIO DE SOCIO UNICO. NUEVO SOCIO UNICO: …` | Declaración de unipersonalidad |
+| `PERDIDA DE LA CONDICION DE SOCIEDAD UNIPERSONAL`, `DECLARACION DE LA PERDIDA DEL CARACTER DE UNIPERSONAL`, `DECLARACION DE CESE DE UNIPERSONALIDAD` | Pérdida del carácter de unipersonalidad |
+
+- Otros registros lo escriben así alguna vez (en una muestra de 300 boletines de 2026 de otras provincias, 2 anuncios en 19.438), y se lee igual.
+- El acto se añade al final de `actos`, una vez (si el anuncio ya trae el rótulo, en cualquiera de sus grafías, no se repite; «Sociedad unipersonal», el rótulo estándar del cambio de socio único, cuenta como declaración), con su elemento vacío en `actos_detalle`. «Otros conceptos» sigue en la lista, con la etiqueta `unipersonalidad`. El socio no se guarda nunca (puede ser una persona física).
+- Las frases solo cuentan dentro de «Otros conceptos»: la misma frase en una fe de erratas no da el acto. «PERDIDA DE LA CONDICION DE SOCIEDAD PROFESIONAL» no es unipersonalidad.
+- Antes de este cambio, Barcelona no tenía ningún anuncio con unipersonalidad de 2009 a 2026 (Madrid: 48.145 solo en 2025). Las filas de los PDF parseados antes, y las del release v2026.02, siguen sin ella hasta volver a parsear (`--reprocesar`).
+- **Ceses:** Barcelona publica los ceses de administradores como «Revocaciones» (`tipo_acto` `revocacion` en los cargos) y no publica «Reelecciones» (las renovaciones van como nombramientos). El parser no convierte una cosa en la otra: sirve lo que se publica (regla 1 de [PRINCIPIOS](../PRINCIPIOS.md)). Para contar ceses por provincia, sumar `revocacion` en Barcelona.
+
+## Provincia
+
+`provincia` es el nombre del registro tal como lo escribe el boletín. El 1 de junio de 2021 el BORME rebautizó tres: VALENCIA → VALENCIA/VALÈNCIA, ALICANTE → ALICANTE/ALACANT y CASTELLÓN → CASTELLÓN/CASTELLÓ. La hoja registral no cambió, así que una misma sociedad aparece con dos provincias según la fecha. El parser no lo unifica (regla 1): para agrupar por provincia, usar `cod_provincia` (`46`, `03`, `12`), que no cambia, o la grafía actual.
 
 ## Datos registrales de cada anuncio
 
@@ -114,7 +133,7 @@ python borme/scripts/borme_placsp_match.py --borme ./borme_pdfs --placsp naciona
 - `borme_batch_parser.py` es incremental: solo parsea los PDF nuevos o cambiados y acumula sobre la salida anterior con `acumular`.
   - Lo ya parseado no se pierde aunque falten PDF en disco.
   - Las tablas llevan `_primera_descarga`, `_ultima_descarga` y `_en_ultima_descarga`, y la versión anterior de cada tabla queda en `_historico/`.
-- `--reprocesar` vuelve a parsear con el código actual todo lo que hay en disco, para aplicar correcciones del parser: datos registrales (también sin tomo ni folio), anuncios 1-999 de cada año, capital resultante, actos pegados al nombre, cortes por códigos CNAE.
+- `--reprocesar` vuelve a parsear con el código actual todo lo que hay en disco, para aplicar correcciones del parser: datos registrales (también sin tomo ni folio), anuncios 1-999 de cada año, capital resultante, actos pegados al nombre, cortes por códigos CNAE, unipersonalidad de Barcelona.
 - `--semilla <parquet publicado>` (empresas y cargos) añade los actos (`pdf_filename`, `num_entrada`) que no están en el parse local.
 - `borme_scraper.py` nunca sobrescribe un PDF. Los que están en el manifiesto pero faltan en disco se vuelven a bajar, y `--comprobar` vuelve a pedir los ya descargados: si alguno cambia, el anterior pasa a `<día>/_historico/`.
 - Errores conocidos del publicado, frente al parser actual (2.043 actos del 2024-01-04):
