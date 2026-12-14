@@ -1392,6 +1392,67 @@ def published_seed(path, rows):
     return path
 
 
+def ficha_con_historial(cabecera, filas, con_tabla=True):
+    """Ficha mínima con el historial de cambios tal como lo sirve la web (tabla «tabHistorico», con thead y tbody)."""
+    th = "".join(f'<th scope="col">{c}</th>' for c in cabecera)
+    tr = "".join("<tr>" + "".join(f"<td>\n {v}\n </td>" for v in fila) + "</tr>" for fila in filas)
+    tabla = (f'<table class="table" id="tabHistorico"><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table>'
+             if con_tabla else "")
+    return f"""<html><head><title>Detalle procedemento:&nbsp;1650566 - Contratos P&uacute;blicos de Galicia</title></head>
+<body><h2>Información del procedimiento</h2>
+<dl><dt>Referencia</dt><dd>REF-HIST-1</dd><dt>Tipo de contrato</dt><dd>Servicios</dd></dl>
+<table><tr><th>Perfil</th><th>BOP</th><th>DOG</th><th>BOE</th><th>Fecha envío DOUE</th></tr>
+<tr><td>Perfil</td><td></td><td></td><td></td><td></td></tr></table>
+{tabla}</body></html>"""
+
+
+class GaliciaHistorialCambiosTests(unittest.TestCase):
+    """detail_cambios_count con las dos formas del historial que ha servido la web: hasta el 27-oct-2026, Fecha y Cambio;
+    desde el 28-oct, además Motivación y Anexo (con la forma nueva el contador salía vacío en el 100 % de las fichas)."""
+
+    OCTUBRE = (["Fecha", "Cambio"], [["12-03-2025 06:06", "Añadida adjudicación"]])
+    DICIEMBRE = (["Fecha", "Cambio", "Motivación", "Anexo"], [["15-12-2025 06:25", "Añadida adjudicación", "", ""]])
+
+    def mapped(self, cabecera, filas, con_tabla=True):
+        return scraper_galicia.parse_detail_html(ficha_con_historial(cabecera, filas, con_tabla))["mapped"]
+
+    def test_octubre_dos_columnas(self):
+        self.assertEqual(self.mapped(*self.OCTUBRE)["detail_cambios_count"], 1)
+
+    def test_diciembre_cuatro_columnas(self):
+        self.assertEqual(self.mapped(*self.DICIEMBRE)["detail_cambios_count"], 1)
+        varias = [["15-12-2025 06:25", "Añadida adjudicación", "", ""],
+                  ["20-01-2026 09:10", "Modificación del contrato", "Ampliación de plazo", "anexo.pdf"],
+                  ["02-02-2026 10:00", "Corrección de errores", "", ""]]
+        self.assertEqual(self.mapped(self.DICIEMBRE[0], varias)["detail_cambios_count"], 3)
+
+    def test_la_forma_nueva_no_cambia_ningun_otro_campo(self):
+        viejo, nuevo = self.mapped(*self.OCTUBRE), self.mapped(*self.DICIEMBRE)
+        self.assertEqual(set(viejo), set(nuevo))
+        self.assertEqual({k: v for k, v in viejo.items() if k != "detail_cambios_count"},
+                         {k: v for k, v in nuevo.items() if k != "detail_cambios_count"})
+
+    def test_cero_cambios(self):
+        # Como los demás contadores de tablas (publicaciones, documentos, adjudicaciones): 0 filas se guarda vacío (None),
+        # igual que una ficha sin historial. En la caché del 14-dic-2026 no hay ninguna de las dos (190.944 con una fila).
+        self.assertIsNone(self.mapped(self.DICIEMBRE[0], [])["detail_cambios_count"])
+        self.assertIsNone(self.mapped(self.OCTUBRE[0], [])["detail_cambios_count"])
+        self.assertIsNone(self.mapped(*self.DICIEMBRE, con_tabla=False)["detail_cambios_count"])
+
+    def test_otra_tabla_con_fecha_no_cuenta_como_historial(self):
+        tablas = [{"headers": ["Fecha", "Estado"], "rows": [{"values": {"Fecha": "1", "Estado": "x"}}]}]
+        self.assertIsNone(scraper_galicia.map_table_fields(tablas)["detail_cambios_count"])
+
+    def test_desde_el_crudo_guardado_en_la_cache(self):
+        # Lo que guarda raw_gzip (pairs + tables): con esto se recalcula mapped_json sin volver a pedir la ficha.
+        def tabla(cabecera, filas):
+            return {"index": 11, "section": "Información del procedimiento", "headers": cabecera,
+                    "rows": [{"row_index": i, "values": dict(zip(cabecera, f)), "links": [[] for _ in f]}
+                             for i, f in enumerate(filas, start=1)]}
+        self.assertEqual(scraper_galicia.map_table_fields([tabla(*self.OCTUBRE)])["detail_cambios_count"], 1)
+        self.assertEqual(scraper_galicia.map_table_fields([tabla(*self.DICIEMBRE)])["detail_cambios_count"], 1)
+
+
 class GaliciaHistoricoTests(unittest.TestCase):
     """Nada de lo descargado alguna vez se pierde (docs/PRINCIPIOS.md, reglas 2 y 3)."""
 
