@@ -127,13 +127,15 @@ Verificado en vivo el 2026-09-27 (confianza A: código HTTP, formato y filas):
     SICALWIN de 2018 y 2025 hay una fila de total (solo Importe): se conserva,
     así se publica. Fundaciones de Cultura y Deportes (2024-2026): solo PDF,
     DOCX y un ZIP de PDF (no se extraen).
-  - Fuenlabrada: https://transparencia.ayto-fuenlabrada.es/contratos/menores/
-    (y /page/N/, 25 por página; archivo de la taxonomía grupo_contratos sin
-    API REST y que ignora orderby/order): pagina por fecha y las entradas con
-    la misma fecha cambian de orden entre consultas, así que en una lectura
-    faltan unas y se repiten otras (el 2026-09-28, 96 únicas de 99 filas); lo
-    que falta se baja en otra ejecución. Tabla con fecha, nombre y enlace; 99
-    ficheros 2015-2026 (XLS, XLSX y ODS; hasta 2019 uno por organismo:
+  - Fuenlabrada: https://transparencia.ayto-fuenlabrada.es/contratos-menores
+    (desde el 30-oct-2026, plataforma de transparencia en Next.js; antes,
+    WordPress en /contratos/menores/, cuya lista paginada perdía entradas):
+    la API /api/v1/entity-record/index (entidad «Contratos menores», 25 por
+    página, meta.last_page) da cada registro con su fecha, título y fichero en
+    /download/<nombre>; el nombre que se guarda es el del fichero subido
+    («path», el mismo que en la web anterior; el 1T de 2026 es idéntico byte a
+    byte). 155 registros el 19-dic-2026; ficheros 2015-2026 (XLS, XLSX y ODS;
+    hasta 2019 uno por organismo:
     Ayuntamiento, CIFE, IMLSP, OTAF, PMC, PMD, FUMECO) con CIF. Una hoja por
     organismo con una fila de
     título (_titulo_tabla) y filas de subtotal "Total <adjudicatario>"
@@ -171,8 +173,9 @@ Verificado en vivo el 2026-09-27 (confianza A: código HTTP, formato y filas):
     (ODS de 1T y 3T de 2024 declarados XLS, XLS de 2023 y de 2T 2026, con
     NIF). En PDF: trimestres de 2021-2025 y 1T 2026, y las "tomas de
     conocimiento" de la Junta de Gobierno.
-  - Santa Cruz de Tenerife: https://www.santacruzdetenerife.es/gobiernoabierto/
-    transparencia/contratos: CONTRATOS_MENORES_2023_CSV.csv y
+  - Santa Cruz de Tenerife: https://transparencia.santacruzdetenerife.es/
+    contratos-menores (desde oct-2026, la misma plataforma y la misma API que
+    Fuenlabrada; la web anterior da 404): CONTRATOS_MENORES_2023_CSV.csv y
     CONTRATOS_MENORES_2024_CSV.csv (cp1252, una fila de título encima de la
     cabecera, sin adjudicatario ni NIF). En PDF: 2016-2022, y 2023-2024
     repetidos; 2025 en PDF, DOCX y ODT (no se extraen). Los resúmenes
@@ -253,11 +256,19 @@ VIGO_DESDE = 2019                      # 2017 y 2018 dan 404
 VIGO_CONFIRMADOS = range(2019, 2026)   # años publicados: un 404 es un error
 URL_VALLADOLID = ("https://www.valladolid.gob.es/es/perfil-contratante/"
                   "contratos-menores-volumen-contratacion-tipo-procedimiento")
-URL_FUENLABRADA = "https://transparencia.ayto-fuenlabrada.es/contratos/menores/"
+# Fuenlabrada (desde el 30-oct-2026) y Santa Cruz de Tenerife (desde oct-2026) pasaron a la misma plataforma de
+# transparencia (Next.js): la página se pinta en el navegador y los registros salen de su API /api/v1/entity-record/index
+# (JSON paginado; cada registro de «Contratos menores» lleva su fichero en /download/<nombre>). FUENTES-ROTAS-19DIC.
+URL_FUENLABRADA = "https://transparencia.ayto-fuenlabrada.es"
 URL_LEGANES = "https://www.leganes.org/web/transparencia/contratos-menores"
 URL_CKAN_MALAGA = "https://datosabiertos.malaga.eu/api/3/action/package_search"
 URL_CKAN_CORDOBA = "https://datosabiertos.cordoba.es/api/3/action/package_search"
-URL_SANTA_CRUZ = "https://www.santacruzdetenerife.es/gobiernoabierto/transparencia/contratos"
+URL_SANTA_CRUZ = "https://transparencia.santacruzdetenerife.es"
+API_REGISTROS_PORTAL = "/api/v1/entity-record/index"
+# La entidad «Contratos menores» de la plantilla de la plataforma: la misma en los dos portales (comprobado el 19-dic-2026
+# con /api/v1/views/get-by-route {"route": "/contratos-menores"} de cada uno)
+ENTIDAD_MENORES_PORTAL = "d1f22c9c-eafc-4cc0-8064-c0309aae6484"
+POR_PAGINA_PORTAL = 25                 # lo que pide la propia página
 URL_PALMA = "https://www.palma.es/es/contratos-menores"
 
 CONSULTA_CKAN = "menores"
@@ -271,10 +282,9 @@ MUNICIPIOS = {
     "valladolid": {"nombre": "Valladolid", "codigo_ine": "47186",
                    "descripcion": "XLSX acumulados del sistema contable 2017-, sin NIF (salvo 2018)"},
     "fuenlabrada": {"nombre": "Fuenlabrada", "codigo_ine": "28058",
-                    "descripcion": "XLS/XLSX/ODS trimestral 2015-, con CIF",
-                    # La lista pagina por fecha y las entradas con la misma fecha cambian de
-                    # orden entre consultas: en cada lectura pueden faltar algunas
-                    "lista_incompleta": True},
+                    "descripcion": "XLS/XLSX/ODS trimestral 2015-, con CIF"},
+                    # Hasta oct-2026 (WordPress) la lista perdía entradas al paginar («lista_incompleta»);
+                    # la API del portal nuevo da el total (meta.total) y pagina por número: la lista es entera
     "leganes": {"nombre": "Leganés", "codigo_ine": "28074",
                 "descripcion": "XLSX mensual o trimestral 2015-, con NIF"},
     "malaga": {"nombre": "Málaga", "codigo_ine": "29067",
@@ -1021,11 +1031,47 @@ def _leer_ods(ruta, nombre):
     return partes, avisos
 
 
-def _leer_json(ruta):
+# Un número sin cero inicial («"importe_del_iva" : .46»): no es JSON válido. El de Gijón los trae desde el
+# 11-dic-2026 (470 en la versión del 18-dic). Las cadenas se consumen antes, así que solo se toca lo que está
+# fuera de ellas. FUENTES-ROTAS-19DIC.
+_JSON_PUNTO_INICIAL = re.compile(r'("(?:[^"\\]|\\.)*")|([:,\[]\s*)(-?)\.(?=\d)')
+
+
+def _json_numeros_sin_cero(texto):
+    """(texto con «.46» → «0.46» fuera de las cadenas, nº de cambios)."""
+    n = 0
+
+    def cambio(m):
+        nonlocal n
+        if m.group(1) is not None:
+            return m.group(1)
+        n += 1
+        return f"{m.group(2)}{m.group(3)}0."
+    return _JSON_PUNTO_INICIAL.sub(cambio, texto), n
+
+
+def _cargar_json(texto):
+    """JSON con los números como texto; si no es válido solo por números sin cero inicial,
+    se lee con el cero puesto. → (datos, nº de números arreglados)."""
+    def cargar(t):
+        return json.loads(t, parse_int=str, parse_float=str, parse_constant=str)
+    try:
+        return cargar(texto), 0
+    except json.JSONDecodeError:
+        arreglado, n = _json_numeros_sin_cero(texto)
+        if not n:
+            raise
+        return cargar(arreglado), n
+
+
+def _leer_json(ruta, avisos=None):
     """Registros de un JSON como texto; los números, tal como vienen escritos
-    (60 -> '60', 1.10 -> '1.10': no pasan por float)."""
+    (60 -> '60', 1.10 -> '1.10': no pasan por float; .46 -> '0.46', con aviso)."""
     with open(ruta, encoding=_detectar_codificacion(ruta)) as f:
-        datos = json.loads(f.read(), parse_int=str, parse_float=str, parse_constant=str)
+        datos, arreglados = _cargar_json(f.read())
+    if arreglados and avisos is not None:
+        avisos.append(f"{Path(ruta).name}: {arreglados} números sin cero inicial (p. ej. «.46»), "
+                      "no válidos en JSON: se leen como «0.46»")
     registros = _buscar_registros(datos)
     if registros is None:
         raise ValueError("el JSON no contiene una lista de registros")
@@ -1052,7 +1098,8 @@ def leer_tabla(ruta, nombre=None, hoja_valida=None):
     if formato == "csv":
         return leer_csv(ruta, nombre)
     if formato == "json":
-        return _leer_json(ruta), []
+        avisos = []
+        return _leer_json(ruta, avisos), avisos
     if formato not in HOJAS_CALCULO:
         raise ValueError(f"formato {formato.upper()} no tabular")
     lector = {"xlsx": _leer_xlsx, "xls": _leer_xls, "ods": _leer_ods}[formato]
@@ -1439,41 +1486,55 @@ def leer_valladolid(ruta):
 
 # --- Fuenlabrada ---------------------------------------------------------------
 
-def _filas_fuenlabrada(pagina, base):
-    """(fecha, nombre, url) de cada fila de la tabla del listado (<td data-head>)."""
-    pagina = re.sub(r"<!--.*?-->", "", pagina, flags=re.S)
-    filas = []
-    for tr in re.findall(r"<tr\b[^>]*>(.*?)</tr>", pagina, flags=re.S | re.I):
-        celdas = {k.strip().lower(): v for k, v in re.findall(
-            r"""<td\b[^>]*data-head\s*=\s*["']([^"']+)["'][^>]*>(.*?)</td>""", tr, flags=re.S | re.I)}
-        for url, _ in _enlaces(celdas.get("documento", ""), base):
-            filas.append((_texto_html(celdas.get("fecha")), _texto_html(celdas.get("nombre")), url))
-    return filas
+def _texto_portal(valor):
+    """Texto de un campo de la plataforma: cadena o {idioma: texto} (se prefiere «es»)."""
+    if isinstance(valor, dict):
+        valor = valor.get("es") or next((v for v in valor.values() if isinstance(v, str) and v.strip()), "")
+    return str(valor).strip() if valor not in (None, "") else ""
+
+
+def documentos_portal(base):
+    """[(fecha, título, url, nombre)] de los ficheros de los registros de «Contratos menores» de la
+    plataforma de transparencia de Fuenlabrada y Santa Cruz (API JSON paginada; ver URL_FUENLABRADA).
+    El título es el primer campo de texto que no es solo un año; el nombre, el del fichero subido
+    («path»), que es el que tenía en la web anterior."""
+    url_api = base + API_REGISTROS_PORTAL
+    documentos, pagina, ultima = [], 1, 1
+    while pagina <= min(ultima, MAX_PAGINAS):
+        respuesta = pedir_json(url_api, params={"page": pagina, "per_page": POR_PAGINA_PORTAL,
+                                                "dynamic_entity_uuid": ENTIDAD_MENORES_PORTAL, "active": 1})
+        registros = respuesta.get("data") if isinstance(respuesta, dict) else None
+        if not isinstance(registros, list):
+            raise ErrorPortal(f"la API del portal no devuelve registros ({url_api}, página {pagina})")
+        for registro in registros:
+            datos = registro.get("data") if isinstance(registro, dict) else None
+            if not isinstance(datos, dict):
+                continue
+            textos = [_texto_portal(v) for k, v in sorted(datos.items()) if k.startswith("builderInputComponent")]
+            titulo = next((t for t in textos if t and not re.fullmatch(r"\d{4}", t)), next((t for t in textos if t), ""))
+            fecha = _texto_portal(datos.get("inputDateComponent"))
+            for k, v in sorted(datos.items()):
+                if isinstance(v, dict) and isinstance(v.get("image"), str) and v["image"].strip():
+                    url = urljoin(base + "/", v["image"].strip())
+                    nombre = unquote(_texto_portal(v.get("path"))) or _nombre_url(url)
+                    documentos.append((fecha, titulo, url, Path(nombre).name))
+        ultima = int(((respuesta.get("meta") or {}).get("last_page")) or 1)
+        pagina += 1
+        if pagina <= ultima:
+            time.sleep(PAUSA)
+    return documentos
 
 
 def descubrir_fuenlabrada(resumen):
-    """Listado de WordPress paginado (/page/N/) hasta la primera página sin filas."""
+    """Registros de «Contratos menores» del portal de transparencia (API, ver URL_FUENLABRADA)."""
     recursos, vistos = [], set()
-    for n in range(1, MAX_PAGINAS + 1):
-        url_pagina = URL_FUENLABRADA if n == 1 else urljoin(URL_FUENLABRADA, f"page/{n}/")
-        try:
-            pagina = pedir_texto(url_pagina)
-        except ErrorPortal as e:
-            if n > 1 and e.codigo == 404:
-                break
-            raise
-        filas = _filas_fuenlabrada(pagina, url_pagina)
-        if not filas:
-            break
-        for _, nombre, url in filas:
-            if url in vistos:            # las páginas se solapan
-                continue
-            vistos.add(url)
-            fichero = _nombre_url(url)
-            r = _recurso(url, "", titulo=nombre or fichero, textos=(nombre, fichero))
-            r.rel = f"fuenlabrada/{r.anio or 'sin_anio'}/{_nombre_seguro(fichero)}"
-            recursos.append(r)
-        time.sleep(PAUSA)
+    for _, titulo, url, nombre in documentos_portal(URL_FUENLABRADA):
+        if url in vistos:
+            continue
+        vistos.add(url)
+        r = _recurso(url, "", titulo=titulo or nombre, textos=(titulo, nombre), formato=_extension(nombre) or None)
+        r.rel = f"fuenlabrada/{r.anio or 'sin_anio'}/{_nombre_seguro(nombre)}"
+        recursos.append(r)
     return _separar(recursos)
 
 
@@ -1585,16 +1646,15 @@ def descubrir_cordoba(resumen):
 # --- Santa Cruz de Tenerife ----------------------------------------------------
 
 def descubrir_santa_cruz(resumen):
-    """Ficheros CONTRATOS_MENORES_* de la página de contratos (los resúmenes
-    anuales, con el nº de contratos y el importe total, se anotan pero no son
-    registros)."""
+    """Ficheros CONTRATOS_MENORES_* de los registros de «Contratos menores» del
+    portal de transparencia (API, ver URL_FUENLABRADA); los resúmenes anuales,
+    con el nº de contratos y el importe total, se anotan pero no son registros."""
     recursos, vistos = [], set()
-    for url, texto in _enlaces(pedir_texto(URL_SANTA_CRUZ), URL_SANTA_CRUZ):
-        nombre = _nombre_url(url)
+    for _, titulo, url, nombre in documentos_portal(URL_SANTA_CRUZ):
         if not re.search(r"menores", nombre, re.I) or url in vistos:
             continue
         vistos.add(url)
-        r = _recurso(url, "", titulo=texto or nombre, textos=(nombre, texto))
+        r = _recurso(url, "", titulo=titulo or nombre, textos=(nombre, titulo), formato=_extension(nombre) or None)
         r.rel = f"santa_cruz_tenerife/{r.anio or 'sin_anio'}/{_nombre_seguro(nombre)}"
         if not re.match(r"contratos_menores_", sin_acentos(nombre), re.I):
             r.motivo = "resumen (no son registros)"

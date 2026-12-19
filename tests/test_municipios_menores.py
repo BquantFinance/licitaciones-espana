@@ -247,10 +247,25 @@ VLL_3T = (f"{V}{RUTA_VLL}/ano-2025/ayuntamiento-valladolid.ficheros/1135791-CONT
 VLL_2024 = f"{V}{RUTA_VLL}/ano-2024.ficheros/1051832-CONTRATACION%20EJERCICIO%202024%20AYUNTAMIENTO%20VALLADOLID.xlsx"
 VLL_PDF = f"{V}{RUTA_VLL}/ano-2025/fundacion-municipal-deportes.ficheros/1093627-SEGUNDO%20TRIMESTRE%20%202025.pdf"
 
-UPLOADS = "https://transparencia.ayto-fuenlabrada.es/wp-content/uploads/"
-FUE_2026 = UPLOADS + "2026/08/Contratos-menores-AYTO-Y-OO.AA_.-2T-2026.xls"
-FUE_NG = UPLOADS + "2026/02/NEXT-GENERATION-2021-2025-AYTO.xlsx"
-FUE_2019 = UPLOADS + "2019/05/AYTO-1T-2019.ods"
+# Fuenlabrada y Santa Cruz: la API de la plataforma de transparencia (registros como los reales del 19-dic-2026: los
+# campos de texto en {"es": …} en Fuenlabrada y como cadena en Santa Cruz; el fichero en /download/<nombre con sufijo>)
+DESCARGA_FUE = "https://transparencia.ayto-fuenlabrada.es/download/"
+FUE_2026 = DESCARGA_FUE + "Contratos-menores-AYTO-Y-OO.AA_.-2T-2026.xls_4603..xls"
+FUE_NG = DESCARGA_FUE + "NEXT-GENERATION-2021-2025-AYTO_9901.xlsx"
+FUE_2019 = DESCARGA_FUE + "AYTO-1T-2019.ods_880..ods"
+API_FUE = "https://transparencia.ayto-fuenlabrada.es/api/v1/entity-record/index"
+API_SC = "https://transparencia.santacruzdetenerife.es/api/v1/entity-record/index"
+
+
+def registro_portal(fecha, textos, documentos, idioma=True):
+    """Un registro de la API: textos en builderInputComponent, builderInputComponent1…; documentos [(campo, url, path)]."""
+    datos = {"inputDateComponent": fecha}
+    for i, t in enumerate(textos):
+        datos["builderInputComponent" + (str(i) if i else "")] = {"es": t} if idioma else t
+    for campo, url, path in documentos:
+        datos[campo] = {"id": "img-x", "path": path, "type": "application/octet-stream",
+                        "image": url.split(".es", 1)[1] if ".es/" in url else url, "fromLink": True}
+    return {"id": 1, "uuid": "u", "dynamic_entity_id": 75, "data": datos}
 
 L = "https://www.leganes.org"
 LEG_JULIO = f"{L}/documents/113177/417685/Informe_menores_julio_2026.xlsx/c62bff07?t=1790159490114"
@@ -259,10 +274,10 @@ LEG_2015 = f"{L}/documents/113177/250360/0_60474_1.csv/400e0946?t=1774353945469"
 LEG_PDF = f"{L}/documents/113177/250360/0_53439_1.pdf/32700a77?t=1774353943302"
 LEG_AGOSTO = f"{L}/documents/131847/231195/Informe_menores_agosto_2026.xlsx/d1f5265f?t=1790159511328"
 
-SC = "https://www.santacruzdetenerife.es/gobiernoabierto/transparencia/fileadmin/user_upload/web/Transparencia/"
-SC_2024 = SC + "contratos/CONTRATOS_MENORES_2024_CSV.csv"
-SC_RESUMEN = SC + "contratos/Resumen_menores_2024_CSV.csv"
-SC_PDF = SC + "contratos/CONTRATOS_MENORES_2024.pdf"
+SC = "https://transparencia.santacruzdetenerife.es/download/"
+SC_2024 = SC + "CONTRATOS_MENORES_2024_CSV.csv"
+SC_RESUMEN = SC + "Resumen_menores_2024_CSV.csv"
+SC_PDF = SC + "CONTRATOS_MENORES_2024.pdf"
 
 P = "https://www.palma.es"
 PAL_3T26 = f"{P}/documents/39028/19784129/Contractes+menors+3r+trim+2026.xlsx+%28108+KB%29.xlsx/c753d5b3?t=1792741767221"
@@ -286,21 +301,14 @@ def pagina_valladolid(enlaces):
     return ("<html><body>" + "".join(_a(h, t) for h, t in enlaces) + "</body></html>").encode("utf-8")
 
 
-def pagina_fuenlabrada(filas):
-    """Tabla del listado de Fuenlabrada (con el enlace 'Relación' comentado, como la real)."""
-    cuerpo = "".join(
-        f'<tr><td data-head="Fecha">\n  {fecha}  </td><td data-head="Nombre">{nombre}</td>'
-        '<!--\n<td data-head="Documento">\n-->\n<!--\n<a href="" class="btn" download> Relación</a>\n-->'
-        f'<td data-head="Documento">\n<a href="{url}" class="btn"> Descargar</a>\n</td></tr>'
-        for fecha, nombre, url in filas)
-    return ("<html><body><table><thead><tr><th>Fecha</th><th>Nombre</th><th>Documento</th></tr></thead>"
-            f"<tbody>{cuerpo}</tbody></table></body></html>").encode("utf-8")
-
-
-FILAS_FUENLABRADA_1 = [("25-08-2026", "2º Trimestre 2026", FUE_2026),
-                       ("31-12-2025", "Información complementaria financiación UE-Next Generation 2021-2025", FUE_NG)]
-FILAS_FUENLABRADA_2 = [("31-12-2025", "Información complementaria financiación UE-Next Generation 2021-2025", FUE_NG),
-                       ("23-05-2019", "1er Trimestre 2019 – Ayuntamiento", FUE_2019)]
+AYTO_OOAA = "Ayuntamiento y Organismos Autónomos"
+REG_FUE_2026 = registro_portal("2026-08-25", ["2026", "2º Trimestre 2026", AYTO_OOAA, AYTO_OOAA],
+                               [("documentUploadComponent1", FUE_2026, "Contratos-menores-AYTO-Y-OO.AA_.-2T-2026.xls")])
+REG_FUE_NG = registro_portal("2025-12-31", ["2025", "Información complementaria financiación UE-Next Generation 2021-2025",
+                                            AYTO_OOAA], [("documentUploadComponent1", FUE_NG, "NEXT-GENERATION-2021-2025-AYTO.xlsx")])
+REG_FUE_2019 = registro_portal("2019-05-23", ["2019", "1er Trimestre 2019 – Ayuntamiento"],
+                               [("documentUploadComponent1", FUE_2019, "AYTO-1T-2019.ods")])
+REGISTROS_FUENLABRADA = [REG_FUE_2026, REG_FUE_NG, REG_FUE_2019]
 
 ENLACES_LEGANES = [(LEG_AGOSTO, "Menores agosto 2026"), (LEG_JULIO, "Menores julio 2026"),
                    (LEG_JULIO_AGOSTO, "Menores julio y agosto 2024"), (LEG_PDF, "Menores Septiembre 2023"),
@@ -413,6 +421,7 @@ class FakePortal:
     def __init__(self):
         self.urls = {}
         self.ckan = {}
+        self.api = {}            # url de la API de la plataforma de transparencia -> registros | código HTTP
         self.llamadas = []
 
     def get(self, url, params=None, headers=None, timeout=None, stream=False):
@@ -424,6 +433,15 @@ class FakePortal:
             ini, n = int(params["start"]), int(params["rows"])
             return FakeResponse(json_data={"success": True, "result": {"count": len(paquetes),
                                                                        "results": paquetes[ini:ini + n]}})
+        if url in self.api:
+            registros = self.api[url]
+            if isinstance(registros, int):
+                return FakeResponse(status=registros)
+            pagina, n = int(params["page"]), int(params["per_page"])
+            assert params["dynamic_entity_uuid"] == M.ENTIDAD_MENORES_PORTAL
+            return FakeResponse(json_data={"data": registros[(pagina - 1) * n:pagina * n],
+                                           "meta": {"current_page": pagina, "per_page": n, "total": len(registros),
+                                                    "last_page": max(1, -(-len(registros) // n))}})
         cuerpo = self.urls.get(url, 404)
         if isinstance(cuerpo, int):
             return FakeResponse(status=cuerpo, body=b"<html><body>Not Found</body></html>")
@@ -460,9 +478,7 @@ def _publicar_todo(portal):
     portal.urls[VLL_1T] = portal.urls[VLL_3T] = _valladolid(2025)
     portal.urls[VLL_2024] = _valladolid(2024)
     portal.urls[VLL_PDF] = b"%PDF-1.5"
-    portal.urls[M.URL_FUENLABRADA] = pagina_fuenlabrada(FILAS_FUENLABRADA_1)
-    portal.urls[M.URL_FUENLABRADA + "page/2/"] = pagina_fuenlabrada(FILAS_FUENLABRADA_2)
-    portal.urls[M.URL_FUENLABRADA + "page/3/"] = pagina_fuenlabrada([])
+    portal.api[API_FUE] = list(REGISTROS_FUENLABRADA)
     portal.urls[FUE_2026] = _fuenlabrada_xlsx()
     portal.urls[FUE_NG] = _xlsx({"2021": [["Num. Expe.", "Importe"], ["2021/001072", 15125]]})
     portal.urls[FUE_2019] = FUENLABRADA_ODS
@@ -485,12 +501,14 @@ def _publicar_todo(portal):
     portal.ckan[M.URL_CKAN_CORDOBA] = paquetes_cordoba()
     portal.urls[COR + "c/download/ayuncordoba_2024_contratos_menores_3t.ods"] = CORDOBA_ODS
     portal.urls[COR + "d/download/contratos_menores_2020.csv"] = CORDOBA_CSV
-    portal.urls[M.URL_SANTA_CRUZ] = ("<html><body>"
-                                     + _a(SC_2024.replace("https://www.santacruzdetenerife.es", ""),
-                                          "Contratos menores 2024 (CSV)")
-                                     + _a(SC_RESUMEN, ".csv") + _a(SC_PDF, "Contratos menores 2024")
-                                     + _a(SC + "contratos/CONTRATACION_PLAN_ANUAL_2026.pdf", ".pdf")
-                                     + "</body></html>").encode("utf-8")
+    portal.api[API_SC] = [
+        registro_portal("2025-12-31", ["2025", "Contratos menores 2025"],
+                        [("documentUploadComponent3", SC + "CONTRATACION_PLAN_ANUAL_2026.pdf", "CONTRATACION_PLAN_ANUAL_2026.pdf")],
+                        idioma=False),
+        registro_portal("2024-12-31", ["2024", "Contratos menores 2024"],
+                        [("documentUploadComponent1", SC_2024, "CONTRATOS_MENORES_2024_CSV.csv"),
+                         ("documentUploadComponent2", SC_RESUMEN, "Resumen_menores_2024_CSV.csv"),
+                         ("documentUploadComponent3", SC_PDF, "CONTRATOS_MENORES_2024.pdf")], idioma=False)]
     portal.urls[SC_2024] = SANTA_CRUZ_2024
     portal.urls[SC_RESUMEN] = b"NUMERO DE CONTRATOS MENORES EN EL EJERCICIO 2024;;;;;;;;;1.267\r\n"
     portal.urls[M.URL_PALMA] = pagina_palma(ENLACES_PALMA)
@@ -556,6 +574,32 @@ def test_gijon_json_con_los_numeros_tal_cual(portal, tmp_path):
     assert portal.pedidas_de("https://www.valladolid") == []                  # solo el municipio pedido
 
 
+def test_gijon_numeros_sin_cero_inicial(portal, tmp_path):
+    """Desde el 11-dic-2026 el JSON de Gijón trae «"importe_del_iva" : .46» (no es JSON válido): se lee con el cero
+    puesto y un aviso; lo que va dentro de las cadenas no se toca. Registro real de la versión del 18-dic (FMCEUP)."""
+    real = ('{"codigo_contrato" : "02.DIRECCIONFMCEUPMEN2019000001","lote" : "","numero_expediente" : "1/2019",'
+            '"objeto_del_contrato" : "Pilas: .5 y -.5 voltios","ejercicio" : 2019,"presupuesto_base_de_licitaciÓn" : 5.01,'
+            '"valor_estimado_sin_iva" : 0,"precio_de_adjudicaciÓn" : 5.01,"importe_del_iva" : .46,"concurrencia" : -.5}')
+    portal.urls[M.URL_GIJON] = _gijon(REG_A, real)
+    assert _ejecutar(tmp_path, "--municipio", "gijon") == 0
+    df = _parquet(tmp_path, "gijon")
+    fila = df[df["codigo_contrato"] == "02.DIRECCIONFMCEUPMEN2019000001"].iloc[0]
+    assert (fila["importe_del_iva"], fila["concurrencia"]) == ("0.46", "-0.5")
+    assert fila["objeto_del_contrato"] == "Pilas: .5 y -.5 voltios"            # dentro de la cadena, tal cual
+    assert fila["precio_de_adjudicaciÓn"] == "5.01" and len(df) == 2
+    assert "contratos_menores_adjudicados.json: 2 números sin cero inicial" in _log(tmp_path)
+    raw = tmp_path / "raw" / "gijon" / "contratos_menores_adjudicados.json"
+    assert raw.read_bytes() == _gijon(REG_A, real)                             # el original, sin tocar
+
+
+def test_json_numeros_sin_cero_solo_fuera_de_las_cadenas():
+    texto, n = M._json_numeros_sin_cero('{"a" : .46, "b": [-.5, .7], "c": "x: .5 \\" .9", "d": 1.5}')
+    assert n == 3 and json.loads(texto) == {"a": 0.46, "b": [-0.5, 0.7], "c": 'x: .5 " .9', "d": 1.5}
+    assert M._cargar_json('{"a": 1}') == ({"a": "1"}, 0)
+    with pytest.raises(json.JSONDecodeError):
+        M._cargar_json('{"a": }')
+
+
 def test_vigo_csv_anual_ckan_y_anios_no_publicados(portal, tmp_path):
     del portal.urls[M.URL_VIGO.format(aa=f"{ANIO % 100:02d}")]               # año en curso sin publicar
     assert _ejecutar(tmp_path, "--municipio", "vigo") == 0
@@ -617,12 +661,15 @@ def test_valladolid_solo_hojas_de_operaciones_y_trimestres_acumulados(portal, tm
     assert "valladolid: 1 ficheros (PDF: 1)" in log
 
 
-def test_fuenlabrada_listado_paginado_titulos_y_ods(portal, tmp_path):
+def test_fuenlabrada_listado_paginado_titulos_y_ods(portal, tmp_path, monkeypatch):
+    monkeypatch.setattr(M, "POR_PAGINA_PORTAL", 2)
     assert _ejecutar(tmp_path, "--municipio", "fuenlabrada") == 0
 
-    assert portal.pedidas(M.URL_FUENLABRADA + "page/3/") == 1                # página sin filas: fin
-    assert portal.pedidas(M.URL_FUENLABRADA + "page/4/") == 0
-    assert portal.pedidas(FUE_NG) == 1                                        # en dos páginas, una vez
+    assert [p["page"] for u, p in portal.llamadas if u == API_FUE] == [1, 2]   # hasta meta.last_page
+    assert portal.pedidas(FUE_NG) == 1
+    assert sorted(_manifiesto(tmp_path)) == ["fuenlabrada/2019/AYTO-1T-2019.ods",       # el nombre del fichero subido
+                                             "fuenlabrada/2021-2025/NEXT-GENERATION-2021-2025-AYTO.xlsx",
+                                             "fuenlabrada/2026/Contratos-menores-AYTO-Y-OO.AA_.-2T-2026.xls"]
     df = _parquet(tmp_path, "fuenlabrada")
     assert df["_archivo_origen"].str.contains("NEXT-GENERATION").sum() == 1
     ayto = df[df["_hoja"] == "Menores_ayto_2trim_2026"]
@@ -925,13 +972,28 @@ def test_fichero_que_deja_de_enlazarse_queda_retirado_y_si_vuelve_se_repone(port
     assert len(df) == 6 and df["_en_ultima_descarga"].all()
 
 
-def test_fuenlabrada_lo_que_no_sale_en_la_lista_solo_se_retira_con_404(portal, tmp_path):
-    """La lista de Fuenlabrada pierde entradas (paginación con empates): no salir
-    en ella no retira un fichero; se comprueba su URL."""
+def test_fuenlabrada_lista_entera_retira_sin_pedir(portal, tmp_path):
+    """Portal nuevo (API, oct-2026): la lista es entera; lo que deja de salir se retira sin volver a pedirlo."""
     rel = "fuenlabrada/2019/AYTO-1T-2019.ods"
     assert _ejecutar(tmp_path, "--municipio", "fuenlabrada") == 0
     SLEEP_REAL(1.1)
-    portal.urls[M.URL_FUENLABRADA + "page/2/"] = pagina_fuenlabrada(FILAS_FUENLABRADA_2[:1])   # la lista lo pierde
+    portal.api[API_FUE] = [REG_FUE_2026, REG_FUE_NG]
+    assert _ejecutar(tmp_path, "--municipio", "fuenlabrada") == 0
+    assert portal.pedidas(FUE_2019) == 1
+    assert _manifiesto(tmp_path)[rel]["publicado"] is False
+    df = _parquet(tmp_path, "fuenlabrada")
+    assert not df.loc[df["_archivo_origen"] == rel, "_en_ultima_descarga"].any()
+    assert f"fuenlabrada {rel}: el portal ya no lo enlaza; se conservan sus filas" in _log(tmp_path)
+
+
+def test_lista_incompleta_lo_que_no_sale_solo_se_retira_con_404(portal, tmp_path, monkeypatch):
+    """Una lista que pierde entradas (lo era la de Fuenlabrada hasta oct-2026, «lista_incompleta»): no salir
+    en ella no retira un fichero; se comprueba su URL."""
+    monkeypatch.setitem(M.MUNICIPIOS["fuenlabrada"], "lista_incompleta", True)
+    rel = "fuenlabrada/2019/AYTO-1T-2019.ods"
+    assert _ejecutar(tmp_path, "--municipio", "fuenlabrada") == 0
+    SLEEP_REAL(1.1)
+    portal.api[API_FUE] = [REG_FUE_2026, REG_FUE_NG]                         # la lista lo pierde
     assert _ejecutar(tmp_path, "--municipio", "fuenlabrada") == 0
     assert portal.pedidas(FUE_2019) == 2                                     # se vuelve a pedir su URL
     assert _parquet(tmp_path, "fuenlabrada")["_en_ultima_descarga"].all()
@@ -970,11 +1032,11 @@ def test_misma_url_en_dos_conjuntos_se_baja_una_vez(portal, tmp_path):
             "'Contratos menores 2 trimestre 2020 - CEMI'") in _log(tmp_path)
 
 
-@pytest.mark.parametrize("pagina", [503, pagina_fuenlabrada([])])
+@pytest.mark.parametrize("pagina", [503, []])
 def test_listado_caido_o_vacio_no_retira_nada(portal, tmp_path, pagina):
     assert _ejecutar(tmp_path, "--municipio", "fuenlabrada") == 0
     SLEEP_REAL(1.1)
-    portal.urls[M.URL_FUENLABRADA] = pagina
+    portal.api[API_FUE] = pagina
     assert _ejecutar(tmp_path, "--municipio", "fuenlabrada") == 1
     df = _parquet(tmp_path, "fuenlabrada")
     assert df["_en_ultima_descarga"].all()
@@ -1179,15 +1241,15 @@ def test_fallo_que_el_portal_deja_de_enlazar_sale_del_registro(portal, tmp_path)
             in _bloque(_ultimo_resumen(tmp_path), "AVISOS"))
 
 
-def test_lista_incompleta_no_olvida_los_fallos(portal, tmp_path):
-    """Fuenlabrada pierde entradas al paginar: que un fichero que falla no salga en la lista no
-    prueba que ya no se enlace (como al retirar)."""
+def test_lista_incompleta_no_olvida_los_fallos(portal, tmp_path, monkeypatch):
+    """Una lista que pierde entradas (Fuenlabrada hasta oct-2026): que un fichero que falla no salga en la
+    lista no prueba que ya no se enlace (como al retirar)."""
+    monkeypatch.setitem(M.MUNICIPIOS["fuenlabrada"], "lista_incompleta", True)
     portal.urls[FUE_NG] = b"<!DOCTYPE html><html><body>Error</body></html>"
     assert _ejecutar(tmp_path, "--municipio", "fuenlabrada") == 1
     rel = "fuenlabrada/2021-2025/NEXT-GENERATION-2021-2025-AYTO.xlsx"
     assert _fallos(tmp_path)[rel]["estado"] == "invalido"
-    portal.urls[M.URL_FUENLABRADA] = pagina_fuenlabrada(FILAS_FUENLABRADA_1[:1])
-    portal.urls[M.URL_FUENLABRADA + "page/2/"] = pagina_fuenlabrada(FILAS_FUENLABRADA_2[1:])
+    portal.api[API_FUE] = [REG_FUE_2026, REG_FUE_2019]
     assert _ejecutar(tmp_path, "--municipio", "fuenlabrada") == 0
     assert rel in _fallos(tmp_path) and _fallos(tmp_path)[rel]["veces"] == 1
 
@@ -1253,8 +1315,8 @@ def test_solo_se_vuelven_a_pedir_los_anios_recientes(portal, tmp_path):
 
 def test_cli_varios_municipios_y_solo_procesar(portal, tmp_path):
     assert _ejecutar(tmp_path, "--municipio", "santa_cruz_tenerife", "--municipio", "cordoba") == 0
-    assert portal.pedidas(M.URL_SANTA_CRUZ) == 1 and portal.pedidas_de(M.URL_CKAN_CORDOBA)
-    assert portal.pedidas(M.URL_GIJON) == 0 and portal.pedidas(M.URL_FUENLABRADA) == 0
+    assert portal.pedidas(API_SC) == 1 and portal.pedidas_de(M.URL_CKAN_CORDOBA)
+    assert portal.pedidas(M.URL_GIJON) == 0 and portal.pedidas_de(M.URL_FUENLABRADA) == []
     assert sorted(p.name for p in tmp_path.glob("*.parquet")) == [
         "cordoba_menores.parquet", "santa_cruz_tenerife_menores.parquet"]
     (tmp_path / "cordoba_menores.parquet").unlink()
