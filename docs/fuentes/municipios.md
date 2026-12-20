@@ -38,11 +38,25 @@ Las publicadas, con el nombre que trae cada fichero: **no se unifican entre muni
 - **Solape con la PLACSP:** unos 2/3 de los menores de 2025 del Ayuntamiento de Málaga también están en el feed 1143 (mismo NIF e importe).
 - **Sin semilla:** esta fuente no estaba en la release v2026.02.
 
+## Menores publicados solo en PDF (aún no en la release)
+
+[`scripts/municipios_menores_pdf.py`](../../scripts/municipios_menores_pdf.py) descarga y **lee** los PDF de contratos menores de años que algunos ayuntamientos no cargaron en el feed 1143 ni en una hoja de cálculo (su docstring es la referencia completa):
+
+| Fichero | Municipio (código INE) | Años | Registros | Notas |
+|---|---|---|--:|---|
+| `ayto_alicante_menores_pdf.parquet` | Alicante (03014) | 2015-2017 | 5.329 | Una ficha por contrato con NIF; en 2016 la PLACSP solo tiene 1 menor del Ayuntamiento. Incluye la «Adenda Comercio» del 4.º trimestre de 2016, publicada el 26-4-2017. El 3.º trimestre de 2017 repite junio (206 fichas en dos ficheros) |
+| `las_gabias_menores_pdf.parquet` | Las Gabias (18083) | 2020-2023 | 206 | 2020, una ficha por contrato (con el número de licitadores); 2021-2023, tabla con CIF; 2022 no está en el feed 1143 |
+
+- Columnas: las etiquetas o la cabecera de cada PDF y, además de las de arriba, `_pagina_portal`, `_pagina`, `_orden`, `_texto` (Alicante: la ficha entera, tal cual) y `_continua_fila_anterior` (Las Gabias: filas de una celda combinada, sin adjudicatario ni CIF).
+- Importes como se publican: Alicante, con IVA (`Nota del importe` dice cuándo está exento); Las Gabias, base imponible, IVA y total en columnas separadas, con «€» y a veces con texto.
+- Las hojas de cálculo de Las Gabias desde 2024 se anotan en el inventario y no se leen (son tablas: `municipios_menores.py`).
+
 ## Scripts
 
 | Script | Fuente | Descripción |
 |--------|--------|-------------|
 | `scripts/municipios_menores.py` | 9 ayuntamientos | Contratos menores de Gijón, Vigo, Valladolid, Fuenlabrada, Leganés, Málaga, Córdoba, Santa Cruz de Tenerife y Palma (esta última, aún no en la release) |
+| `scripts/municipios_menores_pdf.py` | 2 ayuntamientos | Contratos menores publicados solo en PDF: Alicante 2015-2017 y Las Gabias 2020-2023 (aún no en la release) |
 
 ---
 
