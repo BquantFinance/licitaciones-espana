@@ -85,6 +85,7 @@ Los registros y tamaños de cada fuente son los de v2026.10; no cuentan los fich
 - [x] Melilla: `melilla/melilla_menores.py`, las relaciones trimestrales de contratos menores de la Ciudad Autónoma (2019-T1 a 2026-T2, 18.471 filas) y sus tres anuales, de la pestaña «Documentos» de su perfil en la PLACSP, verificado el 2026-10-27; casi ninguno está en el 1143 ([ficha](melilla.md))
 - [ ] Illes Balears y Ceuta
 - Navarra: su ley foral de contratos (art. 102.3) solo obliga a publicar la menor cuantía agregada por empresa y trimestre; no hay fuente contrato a contrato
+- [x] Navarra, contratos modificados: `scripts/ccaa_navarra_modificados.py`, el buscador de contratos modificados del Portal de Contratación de Navarra (SICP: cada modificación con su fecha, motivo, justificación, importe y adjudicataria; no está en la PLACSP), verificado en vivo el 2026-12-21; aún no está en la release
 
 **Contratos menores:** no hay cobertura del 100 %. Estimamos el 55-65 % de los menores publicados y no existe un denominador oficial completo (el RCSP es una cota inferior). Veredicto por comunidad, inventario de fuentes y plan: [`docs/COBERTURA.md`](../COBERTURA.md) (§0.1 y §5).
 
