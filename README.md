@@ -140,7 +140,7 @@ La PLACSP cubre a todas las administraciones que publican en ella, en todas las 
 | Galicia | `contratos_galicia.zip`; Vigo en `municipios.zip` | 2008-2026 | Sí (~92-100 %) | Concellos fuera de la PLACSP |
 | Illes Balears | No: solo la PLACSP | — | Parcial (~15 %, la PLACSP) | Govern e IB-Salut, Palma, UIB |
 | La Rioja | `la_rioja.zip` | 2018-2026 | Sí: el Gobierno (~100 %) | Universidad, empresas públicas, Parlamento y ayuntamientos |
-| Navarra | No: solo la PLACSP | — | No | Su ley foral (art. 102.3) solo obliga a publicar los menores agregados por empresa y trimestre |
+| Navarra | No: solo la PLACSP (contratos modificados del Portal de Contratación: `scripts/ccaa_navarra_modificados.py`, aún no en la release) | — | No | Su ley foral (art. 102.3) solo obliga a publicar los menores agregados por empresa y trimestre |
 | País Vasco | `euskadi.zip` | 2011-2026 | Sí, con la API de KontratazioA (~98 %) | Bilbao y Donostia (PDF), Barakaldo |
 | Región de Murcia | `murcia.zip` | 2014-2025 | Parcial (~85-90 %) | UPCT y ayuntamientos |
 | Ceuta | No: solo la PLACSP | — | La PLACSP | — |
