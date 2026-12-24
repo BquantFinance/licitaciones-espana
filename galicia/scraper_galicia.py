@@ -817,7 +817,10 @@ def map_table_fields(tables):
             adjudicaciones_count += len(normalized_rows)
             continue
 
-        if headers == ("fecha", "cambio"):
+        # El historial de cambios (tabla «tabHistorico») tenía dos columnas, Fecha y Cambio, hasta el 27-oct-2026;
+        # desde entonces la web añade «Motivación» y «Anexo». Con la comparación exacta dejó de contarse sin avisar
+        # (detail_cambios_count vacío en 134.509 de 190.944 fichas): se reconoce por sus dos primeras columnas.
+        if headers[:2] == ("fecha", "cambio"):
             cambios_count += len(normalized_rows)
 
     return {

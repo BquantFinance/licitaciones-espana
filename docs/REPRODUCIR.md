@@ -67,7 +67,7 @@ Los comandos son los de una primera descarga completa en `datos/<fuente>/`. Los 
 | [Castilla-La Mancha](fuentes/castilla_la_mancha.md) | `python scripts/ccaa_castilla_la_mancha.py --salida datos/castilla_la_mancha` | — | ~1,5 h | `castilla_la_mancha.zip` |
 | [Castilla y León](fuentes/castilla_leon.md) | `python scripts/ccaa_castilla_leon.py --salida datos/castilla_leon` | — | 1 min | `castilla_leon.zip` |
 | [Cataluña](fuentes/catalunya.md) | ver abajo | la carpeta `v2026.02/catalunya` | — | `catalunya.zip` |
-| [Cataluña, RELIC](fuentes/relic.md) | `python relic/relic_cataluna.py --salida datos/relic_cataluna` | — | segundos (1 petición, ~3,5 MB) | — (aún no en la release) |
+| [Cataluña, RELIC](fuentes/relic.md) | `python relic/relic_cataluna.py --salida datos/relic_cataluna` | — | segundos (4 peticiones a la API, ~28.000 filas) | — (aún no en la release) |
 | [Cataluña, menores de la PSCP](fuentes/catalunya.md#contratos-menores-de-la-pscp) | `python scripts/ccaa_cataluna_contratosmenores.py --output datos/catalunya_menores/contractacio_menors.parquet --resume --semilla v2026.02/catalunya/contratacion/contractacio_menors.parquet` | `contractacio_menors.parquet` | ~3 h | `catalunya_menores.zip` |
 | [C. Valenciana](fuentes/valencia.md) | ver abajo | — | ~20 min | `valencia.zip` |
 | [C. Valenciana, menores](fuentes/valencia_menores.md) | `python scripts/ccaa_valencia_menores.py --salida datos/valencia_menores` | — | 12 min | `valencia_menores.zip` |
@@ -82,6 +82,8 @@ Los comandos son los de una primera descarga completa en `datos/<fuente>/`. Los 
 | [Región de Murcia](fuentes/murcia.md) | `python scripts/ccaa_murcia.py --salida datos/murcia` | — | 2 min | `murcia.zip` |
 | [País Vasco](fuentes/euskadi.md) | `python Euskadi/ccaa_euskadi.py --salida datos/euskadi/crudo && python Euskadi/consolidacion_euskadi.py --entrada datos/euskadi/crudo --salida datos/euskadi/parquet` | — | 13 h 30 min | `euskadi.zip` |
 | [8 ayuntamientos](fuentes/municipios.md) | `python scripts/municipios_menores.py --salida datos/municipios` | — | 7 min | `municipios.zip` |
+| [Menores solo en PDF](fuentes/municipios.md#menores-publicados-solo-en-pdf-aún-no-en-la-release) | `python scripts/municipios_menores_pdf.py --salida datos/municipios_menores_pdf` | — | ~10 min (40 peticiones a 7-11 s y la lectura de 27 PDF) | — (aún no en la release) |
+| Navarra: contratos modificados | `python scripts/ccaa_navarra_modificados.py --salida datos/navarra_modificados` | — | 1 h 45 min (887 peticiones a 7 s) | — (aún no en la release) |
 | [Calidad](fuentes/calidad.md) | `python calidad/calidad_licitaciones.py -i <Parquet de la PLACSP> --ted <cruce SARA> --borme <empresas del BORME>` | — | — | `calidad_licitaciones_resultado.zip` |
 
 «—» en el tiempo: la primera descarga no se hizo de una vez (Cataluña y la calidad), así que no hay una cifra limpia.
@@ -190,6 +192,8 @@ python comunidad_madrid/descarga_contratacion_comunidad_madrid_v1.py unificar \
 | `scripts/ccaa_la_rioja.py` | Gobierno de La Rioja | CSV anual de contratos menores |
 | `scripts/ccaa_valencia_menores.py` | UV, Ajuntament de València, Diputación de Alicante, UA, UMH y UPV | Contratos menores valencianos fuera del REGCON |
 | `scripts/municipios_menores.py` | 9 ayuntamientos | Contratos menores de Gijón, Vigo, Valladolid, Fuenlabrada, Leganés, Málaga, Córdoba, Santa Cruz de Tenerife y Palma |
+| `scripts/municipios_menores_pdf.py` | Alicante y Las Gabias | Contratos menores que solo se publicaron en PDF (Alicante 2015-2017, Las Gabias 2020-2023) |
+| `scripts/ccaa_navarra_modificados.py` | Portal de Contratación de Navarra | Contratos modificados (SICP): una fila por contrato y una por modificación |
 | `scripts/ccaa_cataluna.py` | Socrata + CKAN Barcelona | Descarga datos Catalunya |
 | `scripts/ccaa_cataluna_parquet.py` | — | Convierte los CSV de Catalunya a Parquet |
 | `scripts/ccaa_valencia.py` | CKAN | Descarga datos Valencia |

@@ -263,12 +263,50 @@ DETALLE_ACTOS = DETALLE_SOCIEDADES | frozenset({
     "Otros conceptos"})
 DETALLE_OMITIDO = "(omitido)"
 DETALLE_MAX = 300
-# Palabras clave de "Otros conceptos" (sin tildes, en minúsculas) -> etiqueta
+# Palabras clave de "Otros conceptos" (sin tildes, en minúsculas) -> etiqueta. Varias claves
+# pueden dar la misma etiqueta (sale una vez)
 OTROS_CONCEPTOS_CLAVE = (
     ("concurs", "concurso"), ("liquidacion", "liquidación"), ("fusion", "fusión"),
     ("escision", "escisión"), ("cesion global", "cesión global"), ("cierre", "cierre"),
     ("microempresa", "microempresas"),
+    ("unipersonal", "unipersonalidad"), ("socio unico", "unipersonalidad"), ("socia unica", "unipersonalidad"),
 )
+# ---------------------------------------------------------------------
+# Unipersonalidad escrita dentro de "Otros conceptos". El Registro Mercantil de
+# Barcelona no usa los rótulos "Declaración de unipersonalidad" ni "Pérdida del
+# carácter de unipersonalidad": lo publica en mayúsculas dentro de "Otros conceptos:"
+#   "Otros conceptos: DECLARACION DE SOCIEDAD UNIPERSONAL, SIENDO SOCIO UNICO ..."
+#   "Otros conceptos: DECLARACION DE UNIPERSONALIDAD. SOCIO UNICO: ..."
+#   "Otros conceptos: SOCIEDAD UNIPERSONAL.SOCIO UNICO: ..."
+#   "Otros conceptos: DECLARACION DE CAMBIO DE SOCIO UNICO, SIENDO EL NUEVO SOCIO ..."
+#   "Otros conceptos: CAMBIO DE SOCIO UNICO. NUEVO SOCIO UNICO: ..."
+#   "Otros conceptos: PERDIDA DE LA CONDICION DE SOCIEDAD UNIPERSONAL."
+#   "Otros conceptos: DECLARACION DE LA PERDIDA DEL CARACTER DE UNIPERSONAL."
+#   "Otros conceptos: DECLARACION DE CESE DE UNIPERSONALIDAD."  (también en Madrid)
+# Medido en Postgres (14-dic-2026): 0 anuncios de Barcelona con "unipersonal" en
+# `actos` de 2009 a 2026, frente a 48.145 de Madrid solo en 2025. Cuando el texto de
+# "Otros conceptos" (sin tildes, en minúsculas) casa con una de estas frases, el acto
+# estándar se añade a `actos` (al final y sin duplicar), con su elemento vacío en
+# `actos_detalle`; "Otros conceptos" se queda en la lista con la etiqueta
+# "unipersonalidad". Nunca se guarda el socio (puede ser una persona física).
+# Los ceses: Barcelona los publica como "Revocaciones" (tipo_acto "revocacion"), no
+# como "Ceses/Dimisiones", y no publica "Reelecciones". El parser no los convierte:
+# servir lo que se publica (docs/PRINCIPIOS.md, regla 1). Quien cuente ceses por
+# provincia tiene que sumar "revocacion" en Barcelona (docs/fuentes/borme.md).
+# ---------------------------------------------------------------------
+UNIPERSONALIDAD_OTROS = (
+    (re.compile(r'perdida de la condicion de (?:sociedad )?unipersonal|perdida del caracter de unipersonal'
+                r'|cese de (?:la )?unipersonal'),
+     "Pérdida del carácter de unipersonalidad"),
+    (re.compile(r'declaracion de (?:sociedad )?unipersonal|^sociedad unipersonal|cambio de socio unico'),
+     "Declaración de unipersonalidad"),
+)
+# Rótulos de ACTOS que ya dicen lo mismo: si el anuncio trae uno, no se añade el acto. "Sociedad unipersonal"
+# ("Sociedad unipersonal. Cambio de identidad del socio único: ...", Illes Balears y otros) es el rótulo
+# estándar del cambio de socio único: con él, un "cambio de socio único" en "Otros conceptos" no suma otro acto
+_MISMO_ACTO = {"Pérdida del carácter de unipersonalidad": ("Pérdida del carácter de unipersonalidad",
+                                                           "Pérdida del caracter de unipersonalidad"),
+               "Declaración de unipersonalidad": ("Declaración de unipersonalidad", "Sociedad unipersonal")}
 # Inicio de un acto: su nombre tras un punto o dos puntos (o al principio del cuerpo)
 _ACTO_INICIO_RE = re.compile(
     r'(?:(?<=[.:]\s)|^)(?:' + '|'.join(re.escape(a) for a in sorted(ACTOS, key=len, reverse=True))
@@ -339,13 +377,35 @@ def _actos_detalle(body: str, actos: list) -> str:
             fin = _FIN_SITUACION_RE.search(texto, m.end())
             valor = _detalle_situacion(_limpiar_detalle(texto[m.end():fin.start() if fin else len(texto)]) + ". ")
         elif nombre == "Otros conceptos":
-            plano = _quitar_tildes(_DETALLE_CORTE_RE.split(bruto, maxsplit=1)[0]).lower()
-            valor = ",".join(etiqueta for clave, etiqueta in OTROS_CONCEPTOS_CLAVE if clave in plano)
+            plano = _plano_otros(bruto)
+            valor = ",".join(dict.fromkeys(etiqueta for clave, etiqueta in OTROS_CONCEPTOS_CLAVE if clave in plano))
         else:
             valor = _seguro(nombre, _limpiar_detalle(bruto))
         if valor:
             segmentos.setdefault(nombre, []).append(valor)
     return "|".join(f"{a}=" + "; ".join(segmentos.get(a, [])).replace('|', '/') for a in actos)
+
+
+def _plano_otros(bruto: str) -> str:
+    """Texto de un "Otros conceptos" sin tildes, en minúsculas y con los espacios
+    normalizados, hasta los datos del juzgado (_DETALLE_CORTE_RE)."""
+    texto = _DETALLE_CORTE_RE.split(_MARCA_LATERAL_RE.sub(' ', bruto), maxsplit=1)[0]
+    return re.sub(r'\s+', ' ', _quitar_tildes(texto)).strip().lower()
+
+
+def _actos_de_otros_conceptos(body: str, actos: list) -> list:
+    """Actos estándar de unipersonalidad escritos dentro de "Otros conceptos"
+    (UNIPERSONALIDAD_OTROS) que no están ya en `actos`, en el orden de la tabla."""
+    texto = _MARCA_LATERAL_RE.sub(' ', body)
+    inicios = list(_ACTO_INICIO_RE.finditer(texto))
+    planos = [_plano_otros(texto[m.end():inicios[j + 1].start() if j + 1 < len(inicios) else len(texto)])
+              for j, m in enumerate(inicios) if m.group(0)[:-1] == "Otros conceptos"]
+    nuevos = []
+    for patron, acto in UNIPERSONALIDAD_OTROS:
+        if any(patron.search(p) for p in planos) and not any(
+                a in actos for a in _MISMO_ACTO.get(acto, (acto,))):
+            nuevos.append(acto)
+    return nuevos
 
 
 def _quitar_tildes(s: str) -> str:
@@ -620,6 +680,9 @@ def parse_single_pdf(pdf_path: str) -> Tuple[List[Dict], List[Dict]]:
         for acto in ACTOS:
             if (acto + "." in body or acto + ":" in body) and acto != "Constitución" and acto not in actos:
                 actos.append(acto)
+
+        # Unipersonalidad escrita en "Otros conceptos" (Barcelona): UNIPERSONALIDAD_OTROS
+        actos.extend(_actos_de_otros_conceptos(body, actos))
 
         row["actos"] = "|".join(actos)
         # Calificador de cada acto (Disolución=Voluntaria...): ver _actos_detalle

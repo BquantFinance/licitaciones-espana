@@ -16,8 +16,9 @@ Ejecutar:  python relic/relic_cataluna.py [--salida DIR] [--solo-parquet]
 Salida (por defecto <repo>/relic_cataluna/):
     raw/relic_pj.csv.gz           filas del conjunto de las personas jurídicas (las 17 columnas, tal cual)
     raw/_historico/               versiones anteriores (nunca se borran)
-    raw/_manifiesto.json          URL, fecha, bytes y sha256 de la descarga original, filas leídas y
-                                  conservadas, personas físicas quitadas
+    raw/_manifiesto.json          URL, fecha, bytes y sha256 del CSV completo traducido de la API (con
+                                  las personas físicas, que no se guarda), filas anunciadas por la API,
+                                  peticiones, filas leídas y conservadas, personas físicas quitadas
     raw/descarga_log.txt          resumen de cada ejecución (se añade al final)
     inscripciones.parquet         todas las filas conservadas, acumuladas (comun/historico.py: acumular)
     prohibiciones.parquet         las filas con «Prohibició de contractar» = true, acumuladas: una
@@ -34,18 +35,31 @@ manifiesto); a cambio, ningún nombre de persona se escribe en ningún sitio.
 La descarga original, que los trae, se borra al terminar (su sha256 queda en
 el manifiesto).
 
-Qué se pide en cada ejecución: 1 petición (el CSV completo, ~3,5 MB). El
-robots.txt del portal pide Crawl-delay: 1. Sale con 1 si algo no se pudo
-descargar o leer, sin tocar los ficheros anteriores.
+Qué se pide en cada ejecución: 1 petición con el recuento y una por página de
+PAGINA filas de la API SODA (/resource/, ~28.000 filas: 4 peticiones), con
+PAUSA_S entre una y otra (el robots.txt del portal pide Crawl-delay: 1). Las
+filas de la API se traducen a las 17 columnas del CSV que servía la
+exportación (mismas etiquetas, fechas dd/mm/aaaa, booleanos «true»/«false»,
+nulo = vacío): la capa cruda y los Parquet acumulados siguen comparando igual
+que con el CSV (una fila que no ha cambiado en el origen no es una versión
+nueva). Sale con 1 si algo no se pudo descargar o leer (la API caída, cero
+filas, un campo o un formato que no se conoce, menos filas de las anunciadas),
+sin tocar los ficheros anteriores.
 
 FUENTES
 -------
-Verificado en vivo el 2026-10-27 (confianza A):
-  - https://analisi.transparenciacatalunya.cat/api/views/t3wj-j4pu/rows.csv?accessType=DOWNLOAD
-    CSV UTF-8, coma, 17 columnas en catalán («Nom empresa», «Número registral», «Data
-    actualització», «Prohibició de contractar», «Àmbit de la prohibició», «Data resolució
-    prohibició», «Data inici prohibició», «Causa prohibició», «Data fi prohibició», «Classificació
-    empresarial», «Suspensió classificació», «Tipus classificació», «Grup classificació», «Subgrup
+Verificado en vivo el 2026-12-09 (confianza A):
+  - https://analisi.transparenciacatalunya.cat/resource/t3wj-j4pu.json (API SODA 2.1)
+    paginada con $order=:id, $limit y $offset; recuento con $select=count(*). 17 campos
+    (CAMPOS: nom_empresa, n_registral, data_actualitzacio...); fechas floating_timestamp
+    («2021-04-09T00:00:00.000»), prohibicio, classificacio y suspensio_cl booleanos JSON; un
+    campo nulo no viene en la fila. 27.602 filas el 2026-12-09.
+  - La exportación CSV (api/views/t3wj-j4pu/rows.csv?accessType=DOWNLOAD), que se usó hasta el
+    2026-11-26, responde HTTP 410 desde el 2026-12-03. Era CSV UTF-8, coma, 17 columnas en
+    catalán («Nom empresa», «Número registral», «Data actualització», «Prohibició de
+    contractar», «Àmbit de la prohibició», «Data resolució prohibició», «Data inici
+    prohibició», «Causa prohibició», «Data fi prohibició», «Classificació empresarial»,
+    «Suspensió classificació», «Tipus classificació», «Grup classificació», «Subgrup
     classificació», «Categoria classificació», «Data atorgament classificació», «Sigles
     classificació»); una fila por empresa y clasificación; fechas dd/mm/aaaa.
   - 27.293 filas el 2026-10-27; 168 con prohibición (todas con fin en 2026 o después).
@@ -72,7 +86,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from comun.historico import _sha256, acumular, guardar_registros, guardar_version, leer_registros  # noqa: E402
 from comun import red  # noqa: E402
 
-URL = "https://analisi.transparenciacatalunya.cat/api/views/t3wj-j4pu/rows.csv?accessType=DOWNLOAD"
+URL = "https://analisi.transparenciacatalunya.cat/resource/t3wj-j4pu.json"
+PAGINA = 10000
+PAUSA_S = 1.5
 SALIDA = Path(__file__).resolve().parent.parent / "relic_cataluna"
 TITULO = "RELIC - INSCRIPCIONES Y PROHIBICIONES DE CONTRATAR (CATALUÑA)"
 C_NOMBRE = "Nom empresa"
@@ -83,6 +99,20 @@ COLUMNAS = (C_NOMBRE, C_REGISTRO, "Data actualització", C_PROHIBICION, "Àmbit 
             "Classificació empresarial", "Suspensió classificació", "Tipus classificació", "Grup classificació",
             "Subgrup classificació", "Categoria classificació", "Data atorgament classificació",
             "Sigles classificació")
+# Campo de la API -> (columna del CSV de la exportación, tipo). Mismo orden que COLUMNAS.
+CAMPOS = {"nom_empresa": (C_NOMBRE, "texto"), "n_registral": (C_REGISTRO, "texto"),
+          "data_actualitzacio": ("Data actualització", "fecha"), "prohibicio": (C_PROHIBICION, "booleano"),
+          "ambit_pr": ("Àmbit de la prohibició", "texto"), "data_res_pr": ("Data resolució prohibició", "fecha"),
+          "data_inici_pr": ("Data inici prohibició", "fecha"), "causa_legal_pr": ("Causa prohibició", "texto"),
+          "data_fi_pr": ("Data fi prohibició", "fecha"), "classificacio": ("Classificació empresarial", "booleano"),
+          "suspensio_cl": ("Suspensió classificació", "booleano"), "tipus_cl": ("Tipus classificació", "texto"),
+          "grup_cl": ("Grup classificació", "texto"), "subgrup_cl": ("Subgrup classificació", "texto"),
+          "categoria_cl": ("Categoria classificació", "texto"),
+          "data_atorgament_cl": ("Data atorgament classificació", "fecha"),
+          "sigles_cl": ("Sigles classificació", "texto")}
+assert tuple(c for c, _ in CAMPOS.values()) == COLUMNAS
+# Fecha de la API (floating_timestamp). La hora (siempre 00:00 el 2026-12-09) no la escribía el CSV: se descarta.
+FECHA_API = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?")
 METADATOS_ORIGEN = ("_fecha_descarga",)
 # Formas jurídicas y palabras de entidad (sobre el nombre en mayúsculas, sin tildes y con los puntos y los espacios
 # entre letras sueltas quitados: «S. L. U.» -> «SLU»). Ninguna es un nombre ni un apellido.
@@ -121,15 +151,75 @@ def es_persona_juridica(nombre):
     return bool(FORMAS.search(n)) and not COMUNIDAD_BIENES.search(n)
 
 
-def validar_csv(ruta, tipo=None):
-    """Motivo por el que la descarga no es el CSV del RELIC, o None."""
+class FormatoDesconocido(ValueError):
+    """La API sirve algo que no se sabe traducir al CSV de la exportación."""
+
+
+def texto_csv(valor, tipo, campo):
+    """Un valor de la API como lo escribía la exportación CSV: fecha dd/mm/aaaa, «true»/«false», nulo = «»."""
+    if valor is None:
+        return ""
+    if tipo == "fecha":
+        m = FECHA_API.fullmatch(str(valor))
+        if not m:
+            raise FormatoDesconocido(f"fecha con formato desconocido en {campo}: {str(valor)[:40]!r}")
+        return f"{m[3]}/{m[2]}/{m[1]}"
+    if tipo == "booleano":
+        if isinstance(valor, bool):
+            return "true" if valor else "false"
+        if str(valor).lower() in ("true", "false"):
+            return str(valor).lower()
+        raise FormatoDesconocido(f"booleano desconocido en {campo}: {str(valor)[:40]!r}")
+    if isinstance(valor, (dict, list)):
+        raise FormatoDesconocido(f"valor compuesto en {campo}")
+    return str(valor)
+
+
+def fila_csv(registro):
+    """Una fila de la API (dict) como fila del CSV de la exportación (las 17 columnas de COLUMNAS)."""
+    if not isinstance(registro, dict):
+        raise FormatoDesconocido(f"fila que no es un objeto JSON ({type(registro).__name__})")
+    extra = sorted(set(registro) - set(CAMPOS))
+    if extra:
+        raise FormatoDesconocido(f"campos desconocidos de la API: {', '.join(extra)}")
+    return [texto_csv(registro.get(campo), tipo, campo) for campo, (_, tipo) in CAMPOS.items()]
+
+
+def leer_api(resumen):
+    """Todas las filas del conjunto por la API, ya como filas del CSV de la exportación.
+
+    Lanza red.ErrorPortal si la API falla, FormatoDesconocido si sirve un campo o un formato que no se conoce y
+    ValueError si no hay filas o llegan menos (o más) de las que anuncia el recuento."""
+    total = red.pedir_json(URL, params={"$select": "count(*)"})
     try:
-        with open(ruta, encoding="utf-8-sig", newline="") as fh:
-            cabecera = next(csv.reader(fh))
-    except (OSError, UnicodeDecodeError, StopIteration, csv.Error) as e:
-        return f"no es un CSV UTF-8 legible ({type(e).__name__})"
-    faltan = [c for c in COLUMNAS if c not in cabecera]
-    return f"faltan columnas: {', '.join(faltan)}" if faltan else None
+        total = int(total[0]["count"])
+    except (TypeError, LookupError, ValueError):
+        raise FormatoDesconocido(f"recuento ilegible: {str(total)[:80]}") from None
+    if total <= 0:
+        raise ValueError("la API anuncia 0 filas: no se toca nada")
+    filas, peticiones = [], 1
+    for offset in range(0, total + PAGINA, PAGINA):
+        time.sleep(PAUSA_S)
+        pagina = red.pedir_json(URL, params={"$order": ":id", "$limit": PAGINA, "$offset": offset})
+        peticiones += 1
+        if not isinstance(pagina, list):
+            raise FormatoDesconocido(f"página que no es una lista JSON ({type(pagina).__name__})")
+        filas += [fila_csv(r) for r in pagina]
+        if len(pagina) < PAGINA:
+            break
+    resumen.datos.update(filas_api=total, peticiones=peticiones)
+    if len(filas) != total:
+        raise ValueError(f"la API anunció {total} filas y devolvió {len(filas)} (¿cambió durante la descarga?)")
+    return filas
+
+
+def escribir_csv(filas, destino):
+    """El CSV que servía la exportación (UTF-8, coma, cabecera COLUMNAS) con `filas`."""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with open(destino, "w", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        w.writerow(COLUMNAS)
+        w.writerows(filas)
 
 
 def filtrar(origen, destino, resumen):
@@ -175,15 +265,19 @@ class Resumen:
 
 
 def descargar(salida, resumen):
-    """Descarga el CSV, escribe la capa cruda de personas jurídicas y borra el original. True si todo fue bien."""
+    """Lee la API, escribe la capa cruda de personas jurídicas y borra el original. True si todo fue bien."""
     raw = salida / "raw"
     trabajo = salida / ".descargas"
     original = trabajo / "relic_t3wj-j4pu.csv"
     tmp = raw / ".relic_pj.csv.gz.nuevo"
     try:
-        estado, detalle = red.descargar(URL, original, tipo="csv", validar_contenido=validar_csv)
-        if estado not in ("nuevo", "actualizado", "sin_cambios"):
-            resumen.errores.append(f"descarga: {estado} {detalle}")
+        try:
+            escribir_csv(leer_api(resumen), original)
+        except red.ErrorPortal as e:
+            resumen.errores.append(f"descarga: {e}")
+            return False
+        except ValueError as e:   # también FormatoDesconocido
+            resumen.errores.append(f"descarga: {type(e).__name__}: {e}")
             return False
         manifiesto = {"url": URL, "fecha_descarga": ahora().isoformat(timespec="seconds"),
                       "bytes": original.stat().st_size, "sha256": _sha256(original)}
@@ -197,14 +291,15 @@ def descargar(salida, resumen):
             return False
         resumen.datos["relic_pj.csv.gz"] = guardar_version(raw / "relic_pj.csv.gz", desde=tmp)
         manifiesto.update({k: resumen.datos[k] for k in ("filas_leidas", "filas_conservadas",
-                                                         "filas_quitadas_persona_fisica", "filas_mal_formadas")})
+                                                         "filas_quitadas_persona_fisica", "filas_mal_formadas",
+                                                         "filas_api", "peticiones")})
         (raw / "_manifiesto.json").write_text(json.dumps(manifiesto, ensure_ascii=False, indent=2), encoding="utf-8")
         return True
     finally:
         for p in (tmp, original):
             if p.exists():
                 p.unlink()
-        hist = trabajo / "_historico"   # red.descargar versiona el original: tampoco se guarda
+        hist = trabajo / "_historico"   # lo que dejó la exportación CSV (red.descargar versionaba el original)
         if hist.is_dir():
             for p in hist.iterdir():
                 p.unlink()
