@@ -217,7 +217,28 @@ def fecha_actualizacion_socrata(dataset_id):
     return metadatos_socrata(dataset_id)[1]
 
 
-def download_with_progress(url, path, desc="", timeout=600, modificado=None):
+class PuertaCerrada(Exception):
+    """La web ha dicho que no (401, 403, 407, 429, 451 o captcha): no se le pide nada más."""
+
+
+CODIGOS_NEGATIVA = {401, 403, 407, 429, 451}
+
+
+def comprobar_negativa(r):
+    """Lanza PuertaCerrada si la respuesta es una negativa, y ValueError si llega una página en vez de datos
+    (guardada, sustituiría a la copia buena)."""
+    if r.status_code in CODIGOS_NEGATIVA:
+        raise PuertaCerrada(f"HTTP {r.status_code} en {r.url}")
+    if 'html' in (r.headers.get('content-type') or '').lower():
+        trozo = next(r.iter_content(chunk_size=200_000), b'')
+        # Un «no existe» no es una negativa, aunque la plantilla de la web lleve un captcha en el buscador
+        if r.status_code not in (404, 410) and b'captcha' in trozo.lower():
+            raise PuertaCerrada(f"captcha en {r.url}")
+        r.raise_for_status()
+        raise ValueError(f"llegó una página web en vez de datos: {r.url}")
+
+
+def download_with_progress(url, path, desc="", timeout=600, modificado=None, comprobar=None):
     """Descarga un archivo con indicador de progreso.
 
     modificado: fecha (epoch) de la última actualización en el portal. Si la copia
@@ -228,6 +249,8 @@ def download_with_progress(url, path, desc="", timeout=600, modificado=None):
     La copia anterior no se machaca: guardar_version la deja en _historico/ si
     el contenido cambió (el RPC y los menores de la Generalitat son ventanas
     móviles de 5 años: lo que sale de la ventana solo queda en esas versiones).
+    comprobar: función que mira la respuesta antes de guardarla (comprobar_negativa). Su PuertaCerrada
+    sale de aquí: quien llama tiene que dejar de pedir.
     """
     global stats
     
@@ -256,6 +279,8 @@ def download_with_progress(url, path, desc="", timeout=600, modificado=None):
     
     try:
         r = session.get(url, timeout=timeout, stream=True)
+        if comprobar:
+            comprobar(r)
         r.raise_for_status()
         
         total_size = int(r.headers.get('content-length', 0))
@@ -294,6 +319,10 @@ def download_with_progress(url, path, desc="", timeout=600, modificado=None):
         log(f"✅ {desc}: {path.name} ({size_str})")
         return True
         
+    except PuertaCerrada:
+        stats['failed'] += 1
+        tmp_path.unlink(missing_ok=True)
+        raise
     except Exception as e:
         print()
         log(f"❌ Error {desc}: {e}")
@@ -409,8 +438,16 @@ def download_socrata_metadata(output_dir):
 # DESCARGAS BARCELONA
 # =============================================================================
 
+def cerrado_bcn(output_dir):
+    """Fichero que recuerda que Barcelona dijo que no. Mientras exista no se le pide nada; lo borra una persona."""
+    return Path(output_dir) / "02_barcelona" / "CERRADO.txt"
+
+
 def download_barcelona_datasets(output_dir):
-    """Descarga datasets de Open Data Barcelona"""
+    """Descarga datasets de Open Data Barcelona.
+
+    Si la web dice que no (PuertaCerrada), se para en esa petición, lo apunta en CERRADO.txt y las
+    pasadas siguientes no piden nada. Lo ya descargado se conserva."""
     log("\n" + "="*70)
     log("📥 OPEN DATA BARCELONA (CKAN)")
     log(f"   {len(BCN_DATASETS)} datasets a descargar")
@@ -418,6 +455,10 @@ def download_barcelona_datasets(output_dir):
     
     bcn_dir = output_dir / "02_barcelona"
     bcn_dir.mkdir(exist_ok=True)
+    cerrado = cerrado_bcn(output_dir)
+    if cerrado.exists():
+        log(f"⛔ Barcelona dijo que no: no se le pide nada mientras exista {cerrado}")
+        return
     
     for i, (dataset_slug, local_name) in enumerate(BCN_DATASETS.items(), 1):
         log(f"\n[{i}/{len(BCN_DATASETS)}] 📊 {dataset_slug}")
@@ -425,6 +466,7 @@ def download_barcelona_datasets(output_dir):
         try:
             api_url = f"{BCN_BASE}/data/api/3/action/package_show?id={dataset_slug}"
             r = session.get(api_url, timeout=30)
+            comprobar_negativa(r)
             
             if r.status_code == 200:
                 data = r.json()
@@ -452,7 +494,8 @@ def download_barcelona_datasets(output_dir):
                                 path = dataset_dir / f"{Path(safe_name).stem}_{res_id}.{res_format}"
                             rutas_usadas[path] = res_url
                             modificado = epoch_ckan(resource.get('last_modified') or resource.get('metadata_modified'))
-                            if download_with_progress(res_url, path, res_name, modificado=modificado):
+                            if download_with_progress(res_url, path, res_name, modificado=modificado,
+                                                      comprobar=comprobar_negativa):
                                 if res_format == 'csv':
                                     n = count_csv_records(path)
                                     if n > 0:
@@ -463,6 +506,10 @@ def download_barcelona_datasets(output_dir):
             else:
                 log(f"   ⚠️ HTTP {r.status_code}")
             
+        except PuertaCerrada as e:
+            cerrado.write_text(f"{datetime.now().strftime('%Y-%m-%d %H:%M')} · {e}\n", encoding='utf-8')
+            log(f"   ⛔ Barcelona dice que no: {e}. No se le pide nada más, ni hoy ni en las pasadas siguientes")
+            return
         except Exception as e:
             log(f"   ⚠️ Error: {e}")
         
@@ -739,6 +786,16 @@ Categorías incluidas:
     
     log(f"📋 Índice: {output_dir}/INDICE.txt")
 
+    # Sale con 1 en cada pasada mientras siga cerrada: si no, Barcelona se quedaría parada sin que nadie lo viera.
+    # El formato del bloque es el que lee el avisador del servidor (repo licitaciones-vps).
+    cerrado = cerrado_bcn(output_dir)
+    if (CATEGORIAS is None or 'contratacion' in CATEGORIAS) and cerrado.exists():
+        print(f"\nERRORES (1). Si una persona decide volver a pedir, borra {cerrado} "
+              "y vuelve a ejecutar el script para reintentarlos:")
+        print(f"  - Barcelona cerrada desde {cerrado.read_text(encoding='utf-8').strip()}")
+        return 1
+    return 0
+
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]))
