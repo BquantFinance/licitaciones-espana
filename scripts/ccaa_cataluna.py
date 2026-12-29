@@ -787,7 +787,7 @@ Categorías incluidas:
     log(f"📋 Índice: {output_dir}/INDICE.txt")
 
     # Sale con 1 en cada pasada mientras siga cerrada: si no, Barcelona se quedaría parada sin que nadie lo viera.
-    # El formato del bloque es el que lee bin/estado_fuentes.py de licitaciones-vps.
+    # El formato del bloque es el que lee el avisador del servidor (repo licitaciones-vps).
     cerrado = cerrado_bcn(output_dir)
     if (CATEGORIAS is None or 'contratacion' in CATEGORIAS) and cerrado.exists():
         print(f"\nERRORES (1). Si una persona decide volver a pedir, borra {cerrado} "
